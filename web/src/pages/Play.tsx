@@ -30,7 +30,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
   const token = session.get('player')?.token ?? '';
   const [boss, setBoss] = useState<BossInfo | null>(null);
   const [phase, setPhase] = useState<'lobby' | 'starting' | 'playing' | 'ended'>('lobby');
-  const [mode, setMode] = useState<StageMode>('ar');
+  const [mode, setMode] = useState<StageMode>('camera');
   const [found, setFound] = useState(false);
   const [hp, setHp] = useState<number | null>(null);
   const [myDamage, setMyDamage] = useState(0);
@@ -153,7 +153,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       stopGame();
       setPhase('lobby');
       const msg = err instanceof ApiError ? err.message
-        : m === 'ar' ? 'เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง หรือเลือกโหมดไม่ใช้กล้อง' : 'โหลดฉากไม่สำเร็จ';
+        : m !== 'plain' ? 'เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง หรือเลือกโหมดไม่ใช้กล้อง' : 'โหลดฉากไม่สำเร็จ';
       setStageError(msg);
     }
   }
@@ -303,11 +303,14 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
                 <p className="muted">{boss.description}</p>
                 {boss.rewardText && <p>🎁 รางวัล: {boss.rewardText}</p>}
                 {stageError && <div className="error">{stageError}</div>}
-                <button className="btn primary big" disabled={phase === 'starting'} onClick={() => startGame('ar')}>
-                  {phase === 'starting' ? 'กำลังเปิดกล้อง…' : '📷 สแกนป้ายเพื่อสู้'}
+                <button className="btn primary big" disabled={phase === 'starting'} onClick={() => startGame('camera')}>
+                  {phase === 'starting' ? 'กำลังเรียกบอส…' : '⚔️ เรียกบอสออกมาสู้'}
                 </button>
                 <button className="btn link" disabled={phase === 'starting'} onClick={() => startGame('plain')}>
                   เล่นแบบไม่ใช้กล้อง
+                </button>
+                <button className="btn link small" disabled={phase === 'starting'} onClick={() => startGame('ar')}>
+                  มีป้ายบอส? สแกนป้ายแบบ AR
                 </button>
               </>
             ) : (

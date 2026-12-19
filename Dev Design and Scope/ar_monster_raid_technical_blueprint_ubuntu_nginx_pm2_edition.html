@@ -1096,6 +1096,14 @@ POST /api/attack/tap
                     <li>Rally แรงตามจำนวนคน (150 คน × 50 × 8 วินาที ≈ +60,000 ต่อครั้ง ≈ 4% ของ HP) จึงลดเหลือ 8 วินาที และ cooldown 60 วินาที</li>
                     <li><code class="font-mono text-xs">TAP_SEND_EVERY_MS=1000</code> (ลดโหลด Server) และ <code class="font-mono text-xs">MAX_TAPS_PER_SEC=12</code> คงเดิม</li>
                 </ul>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.10 เรียกบอสออกมาสู้โดยไม่ต้องสแกนป้าย</h3>
+                <p class="text-slate-600 dark:text-slate-300 mb-4 leading-relaxed">ปุ่มหลักในหน้า <code class="font-mono text-xs">/play</code> เปลี่ยนจาก "สแกนป้ายเพื่อสู้" เป็น <strong>"⚔️ เรียกบอสออกมาสู้"</strong>: เปิดกล้องหลังเป็นฉากหลัง แล้วบอสโผล่กลางจอทันที ไม่ต้องมีป้าย trigger (ทดสอบบนมือถือจริงแล้วใช้ได้)</p>
+                <ul class="list-disc pl-6 space-y-1.5 text-slate-600 dark:text-slate-300 mb-6">
+                    <li><code class="font-mono text-xs">BossStage</code> มี 3 โหมด: <code class="font-mono text-xs">camera</code> (ค่าเริ่มต้น: <code class="font-mono text-xs">getUserMedia</code> กล้องหลัง → <code class="font-mono text-xs">&lt;video&gt;</code> เต็มจอ + canvas three.js โปร่งใสทับ) / <code class="font-mono text-xs">ar</code> (MindAR สแกนป้าย บอสยืนบนป้าย) / <code class="font-mono text-xs">plain</code> (ไม่ใช้กล้อง)</li>
+                    <li>โหมด camera บอสลอยกลางจอ ไม่ยึดกับพื้นหรือป้าย หันมือถือแล้วบอสตามไปด้วย แต่เล่นได้ทุกที่และไม่ต้องรอจับป้าย</li>
+                    <li>ยังมี "เล่นแบบไม่ใช้กล้อง" และลิงก์เล็ก "มีป้ายบอส? สแกนป้ายแบบ AR" (MindAR เดิม เผื่อทำป้ายจริงทีหลัง) ถ้าไม่อนุญาตกล้องจะขึ้นข้อความให้อนุญาตหรือเลือกเล่นแบบไม่ใช้กล้อง</li>
+                    <li>ไม่ต้องแก้ CSP / Permissions-Policy (อนุญาตกล้องเฉพาะ self อยู่แล้ว) และไม่ต้องแก้ฝั่ง Server</li>
+                </ul>
             </section>
 
             <!-- Footer -->

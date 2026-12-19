@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-export type StageMode = 'ar' | 'plain';
+// camera = เปิดกล้องเป็นฉากหลัง บอสโผล่ทันทีไม่ต้องสแกนป้าย (ค่าเริ่มต้น)
+// ar = สแกนป้ายด้วย MindAR บอสโผล่บนป้าย | plain = ไม่ใช้กล้อง
+export type StageMode = 'camera' | 'ar' | 'plain';
 export interface StageOptions {
   mode: StageMode;
   modelUrl: string;
@@ -133,7 +135,9 @@ export class BossStage {
       this.addLights();
       await mindar.start(); // ขอสิทธิ์กล้อง: ถ้าไม่ได้จะ throw
     } else {
+      if (this.opts.mode === 'camera') await this.startCameraBackground(); // ขอสิทธิ์กล้อง: ถ้าไม่ได้จะ throw
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      Object.assign(this.renderer.domElement.style, { position: 'absolute', inset: '0' });
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
       this.container.appendChild(this.renderer.domElement);
       this.scene = new THREE.Scene();
@@ -154,6 +158,19 @@ export class BossStage {
       this.opts.onTargetFound?.();
     }
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  // วิดีโอจากกล้องหลังเป็นฉากหลัง แล้ววาดบอสบน canvas โปร่งใสทับด้านบน (ไม่ต้องจับป้าย)
+  private async startCameraBackground() {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', ''); // iOS Safari
+    Object.assign(video.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'cover' });
+    video.srcObject = stream;
+    this.container.appendChild(video);
+    await video.play();
   }
 
   private addLights() {
@@ -232,7 +249,7 @@ export class BossStage {
     try { this.mindar?.stop(); } catch { /* ignore */ }
     this.renderer?.dispose();
     this.renderer?.domElement.remove();
-    // MindAR ใส่ video ไว้ใน container ต้องลบออกด้วย
+    // MindAR และโหมด camera ใส่ video ไว้ใน container ต้องหยุดกล้องและลบออกด้วย
     this.container.querySelectorAll('video').forEach((v) => {
       (v.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
       v.remove();
