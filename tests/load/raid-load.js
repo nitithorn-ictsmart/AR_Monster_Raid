@@ -51,10 +51,11 @@ async function player(i, deadline, stats, isBot) {
   const token = login.body.token;
   let s = await call('/api/attack/session', { token, body: {} });
   let nonce = s.body.nonce;
-  await sleep(Math.random() * 400);
+  const every = s.body.tap?.sendEveryMs || 400; // รอบส่งที่ Server กำหนด
+  await sleep(Math.random() * every);
   while (Date.now() < deadline && nonce) {
-    // คนจริงแตะ 5–9 ครั้ง/วินาที ส่งทุก 400ms / bot ส่ง 200 taps ทุก 100ms
-    const taps = isBot ? 200 : 2 + Math.floor(Math.random() * 3);
+    // คนจริงแตะ 5–9 ครั้ง/วินาที ส่งทุกรอบที่ Server กำหนด / bot ส่ง 200 taps ทุก 100ms
+    const taps = isBot ? 200 : Math.max(1, Math.round((every / 1000) * (5 + Math.random() * 4)));
     const r = await call('/api/attack/tap', { token, body: { nonce, taps } });
     if (r.status === 200) {
       stats.sent += taps; stats.accepted += r.body.accepted; stats.damage += r.body.damage;
@@ -67,7 +68,7 @@ async function player(i, deadline, stats, isBot) {
       s = await call('/api/attack/session', { token, body: {} });
       nonce = s.body.nonce;
     }
-    await sleep(isBot ? 100 : 400);
+    await sleep(isBot ? 100 : every);
   }
 }
 

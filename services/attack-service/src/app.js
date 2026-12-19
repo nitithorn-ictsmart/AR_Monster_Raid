@@ -3,7 +3,7 @@
 //
 // โปรโตคอล:
 //   POST /api/attack/session              → ได้ nonce แรก (ขอใหม่ = chain เก่าใช้ไม่ได้)
-//   POST /api/attack/tap   {nonce, taps}  → client รวมการแตะไว้แล้วส่งทุก ~400ms
+//   POST /api/attack/tap   {nonce, taps}  → client รวมการแตะไว้แล้วส่งทุก ~TAP_SEND_EVERY_MS (ค่าเริ่มต้น 1000ms)
 //   POST /api/attack/skill {nonce, skill} → ใช้ charge ที่ได้จากควิซ
 // ทุกคำตอบมี nonce ถัดไปให้ ดาเมจคำนวณที่ Server เท่านั้น
 const crypto = require('node:crypto');
@@ -107,7 +107,7 @@ function buildApp() {
       nonce: await issueNonce(raid.raidId, req.user.id),
       raidId: raid.raidId,
       endsAt: raid.endsAt,
-      tap: { damage: G.tapDamage, sendEveryMs: 400, maxTapsPerRequest: G.maxTapsPerRequest },
+      tap: { damage: G.tapDamage, sendEveryMs: G.tapSendEveryMs, maxTapsPerRequest: G.maxTapsPerRequest },
       skills: SKILL_DAMAGE,
       buffs: BUFF,
     });

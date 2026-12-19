@@ -56,7 +56,7 @@ services/
   admin-service/        # :3015
 web/                    # React + TS (Vite): /play (มือถือ AR), /tv (จอทีวี), /admin  — แยกจาก workspaces
   src/ar/BossStage.ts   # MindAR + three.js (โหมด AR และโหมดไม่ใช้กล้อง), บอสสำรองเมื่อไม่มี .glb
-  src/attackClient.ts   # nonce chain + รวมการแตะส่งทุก 400ms
+  src/attackClient.ts   # nonce chain + รวมการแตะส่งทุก `TAP_SEND_EVERY_MS` (Server กำหนด ค่าเริ่มต้น 1000ms)
   src/skills.ts         # รายชื่อสกิล 4 แบบ (ต้องตรงกับ services/shared/src/skills.js)
   src/audio.ts          # เสียงประกอบ (Web Audio + <audio>) ไฟล์อยู่ public/assets/audio (CC0)
   public/assets/targets # boss.mind + boss-trigger.png (ตอนนี้เป็นรูปตัวอย่างของ MindAR)
@@ -96,7 +96,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 
 ## API โจมตี (สรุป)
 - `POST /api/attack/session` → ได้ nonce มา ทุกคำตอบของ tap/skill จะส่ง nonce ถัดไปมาให้ (เป็น chain ใช้ได้ครั้งเดียว และ 1 คนมีได้ 1 chain)
-- `POST /api/attack/tap {nonce, taps}`: client รวมการแตะไว้แล้วส่งทุก 400ms Server จะรับไม่เกิน `MAX_TAPS_PER_SEC` × เวลาที่ผ่านไปจริง
+- `POST /api/attack/tap {nonce, taps}`: client รวมการแตะไว้แล้วส่งทุก `TAP_SEND_EVERY_MS` (ค่าเริ่มต้น 1000ms Server ส่งค่านี้มากับ `/session`) Server จะรับไม่เกิน `MAX_TAPS_PER_SEC` × เวลาที่ผ่านไปจริง
 - `GET /api/boss/quiz` → `POST /api/boss/quiz/answer` ถ้าตอบถูกจะได้ charge 1 ครั้ง → `POST /api/attack/skill {nonce, skill}`
 - จอทีวี: WS `/api/raid-status/ws?key=TV_DISPLAY_KEY` (หรือ `?token=JWT`) ส่ง snapshot ทุก 250ms เมื่อข้อมูลเปลี่ยน และส่ง event `raid_start` / `skill` / `last_hit` / `raid_end` ทันที
 
@@ -160,7 +160,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - [x] P3 Mobile WebAR: ทดสอบด้วย headless Chrome ในโหมดไม่ใช้กล้องผ่านแล้ว (login → ตี → ควิซ → สกิล ไม่มี console error) ✅ โหมด AR ผ่านโดเมนจริงภายใต้ CSP ทดสอบด้วย Chrome จำลอง iPhone 13 + กล้องปลอมแล้ว (เปิดกล้อง/วิดีโอ/canvas/HUD/ปุ่มสกิลปกติ ไม่มี error) ⚠️ **ยังไม่ได้ทดสอบจับป้ายด้วยกล้องจริงและ iOS Safari จริงบนมือถือ**
 - [x] P4 TV + Admin UI: ทดสอบด้วย headless Chrome ผ่าน (TV อัปเดตสด, Admin เริ่ม/หยุด/สรุปผล/CSV)
 - [x] P5 Infra: รัน setup บน toshiba-vm แล้ว (`nginx -t` ผ่าน, pm2 ของ arraid ขึ้นครบ 5 ตัว, bookshop/todo ยังปกติ, cron backup ติดตั้งแล้ว) ✅ รัน setup ซ้ำแล้ว (Referrer-Policy ขึ้น, Nginx cache mp3 1 ชม., บรรทัด LAN listen/`set_real_ip_from` ของ tunnel ถูกเก็บไว้เอง ไม่ต้องรัน `allow-tunnel-host.sh` ซ้ำ) ⚠️ Cloudflare edge ยังส่ง header cache เก่าของ mp3 (7 วัน) ถ้าเปลี่ยนไฟล์เสียงต้อง Purge Cache
-- [~] P6 Test: smoke ผ่านบน VM (ผ่าน nginx :8080), load 300 คน 60 วินาทีบน VM: ~200–230 req/s, p50 ~0.9s, p95 ~2s, p99 ~4.5–5s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง, bot ถูกจำกัด ~12 taps/s, ไม่มี restart → **CPU 2 vCPU เต็ม** (ตัวยิง load รันบน VM เดียวกันกินไป ~40%) ควรเพิ่มเป็น 4 vCPU ตาม Blueprint หรือยิง load จากเครื่องอื่นเพื่อวัดใหม่ ยังเหลือ: ทดสอบมือถือ iOS/Android จริง | **load test จากเครื่อง Dev ผ่านโดเมนจริง (19 ธ.ค.):** 300 คน 60 วินาที ได้เพียง 43–46 req/s, p50 ~5.5 s, p95 ~10–18 s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง CPU ของ VM เต็ม 100% (softirq 39% + sys 29%) ทั้งที่ traffic แค่ ~120 packet/s → คอขวดคือ network stack ของ VM 2 vCPU ⚠️ ถ้าทุกคนแตะรัวจะมีราว 750 req/s (ส่งทุก 400 ms) เกินที่รับได้ → ข้อเสนอ: เปลี่ยนรอบส่งเป็น ~1000 ms (ยังไม่ได้ทำ รอตัดสินใจ), เพิ่ม vCPU เป็น 4, ซ้อมจริง 50–100 คน
+- [~] P6 Test: smoke ผ่านบน VM (ผ่าน nginx :8080), load 300 คน 60 วินาทีบน VM: ~200–230 req/s, p50 ~0.9s, p95 ~2s, p99 ~4.5–5s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง, bot ถูกจำกัด ~12 taps/s, ไม่มี restart → **CPU 2 vCPU เต็ม** (ตัวยิง load รันบน VM เดียวกันกินไป ~40%) ควรเพิ่มเป็น 4 vCPU ตาม Blueprint หรือยิง load จากเครื่องอื่นเพื่อวัดใหม่ ยังเหลือ: ทดสอบมือถือ iOS/Android จริง | **load test จากเครื่อง Dev ผ่านโดเมนจริง (19 ธ.ค.):** 300 คน 60 วินาที ได้เพียง 43–46 req/s, p50 ~5.5 s, p95 ~10–18 s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง CPU ของ VM เต็ม 100% (softirq 39% + sys 29%) ทั้งที่ traffic แค่ ~120 packet/s → คอขวดคือ network stack ของ VM 2 vCPU ✅ **เปลี่ยนรอบส่งจาก 400 เป็น 1000 ms แล้ว (ตั้งผ่าน `TAP_SEND_EVERY_MS`) และ deploy แล้ว** ยิงซ้ำ: 73 req/s, p50 2.7 s, p95 4.8 s (เดิม 46 req/s, 5.8 s, 10.8 s), ดาเมจตรงกัน 3 แหล่ง ยังหนืดอยู่ในกรณีทุกคนแตะรัวพร้อมกัน ⏳ ต่อไป: เพิ่ม vCPU เป็น 4 (ผู้ดูแล hypervisor), ซ้อมจริง 50–100 คน
 - **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
 - [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
 - [ ] P8 หลังวันนี้

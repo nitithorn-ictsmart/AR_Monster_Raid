@@ -36,6 +36,7 @@ const config = {
     tapDamage: int(env.TAP_DAMAGE, 10),
     maxTapsPerSec: int(env.MAX_TAPS_PER_SEC, 12),
     maxTapsPerRequest: int(env.MAX_TAPS_PER_REQUEST, 30),
+    tapSendEveryMs: int(env.TAP_SEND_EVERY_MS, 1000),
     criticalDamage: int(env.CRITICAL_DAMAGE, 500),
     ultimateDamage: int(env.ULTIMATE_DAMAGE, 2000),
     // บัฟ: ตัวคูณดาเมจแตะ (เช่น 3 = ดาเมจแตะ x3) บัฟหลายแบบ "บวกโบนัส" ไม่คูณกัน
