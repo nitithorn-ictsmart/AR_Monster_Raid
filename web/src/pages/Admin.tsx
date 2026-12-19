@@ -186,7 +186,7 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
             <div><b>{summary.cheat.flags}</b><span>ธงโกง ({summary.cheat.flagged_players} คน)</span></div>
           </div>
           <h3>ตามแผนก</h3>
-          <table><tbody>{summary.departments.map((d) => <tr key={d.department}><td>{d.department}</td><td className="num">{fmt(d.damage)}</td><td className="num">{d.players} คน</td></tr>)}</tbody></table>
+          <table><tbody>{summary.departments.map((d) => <tr key={d.department ?? '-'}><td>{d.department ?? 'ไม่ระบุแผนก'}</td><td className="num">{fmt(d.damage)}</td><td className="num">{d.players} คน</td></tr>)}</tbody></table>
           <h3>Top 50 <button className="btn link small" onClick={() => exportCsv(summary)}>ดาวน์โหลด CSV</button></h3>
           <table>
             <thead><tr><th>#</th><th>รหัส</th><th>ชื่อ</th><th>แผนก</th><th>ดาเมจ</th><th>แตะ</th><th>สกิล</th></tr></thead>

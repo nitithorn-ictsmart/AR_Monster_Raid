@@ -84,3 +84,9 @@ ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_skill_check;
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_skill_check CHECK (skill IN ('critical', 'ultimate', 'overdrive', 'rally'));
 ALTER TABLE damage_logs DROP CONSTRAINT IF EXISTS damage_logs_kind_check;
 ALTER TABLE damage_logs ADD CONSTRAINT damage_logs_kind_check CHECK (kind IN ('tap', 'critical', 'ultimate', 'overdrive', 'rally'));
+
+-- v1.2 ผู้เล่นเข้าเล่นด้วยการพิมพ์ชื่อ (ไม่ต้องมีรายชื่อพนักงานล่วงหน้า)
+-- name_key = ชื่อแบบตัวพิมพ์เล็ก/ช่องว่างเดียว ใช้หาคนเดิมเมื่อกลับเข้ามาใหม่ (ชื่อซ้ำ = คนเดียวกัน)
+-- admin และพนักงานที่ import จาก CSV มี name_key เป็น NULL (ไม่ชนกัน)
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS name_key VARCHAR(100);
+CREATE UNIQUE INDEX IF NOT EXISTS employees_name_key_uq ON employees (name_key);

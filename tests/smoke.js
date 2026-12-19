@@ -80,6 +80,23 @@ async function main() {
   ok(r.status === 200 && r.body.accepted <= 12, `bot ส่ง 999 taps → รับแค่ ${r.body.accepted}`);
   nonce = r.body.nonce;
 
+  // --- ผู้เล่นเข้าด้วยชื่อ (ชื่อเดิม = คนเดิม)
+  const nm = `Smoke ${Date.now() % 100000}`;
+  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: nm } });
+  ok(r.status === 200 && r.body.token && r.body.user.name === nm && r.body.user.role === 'player', 'เข้าเล่นด้วยชื่อ');
+  const joinedId = r.body.user?.id;
+  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: `  ${nm.toUpperCase()}  ` } });
+  ok(r.status === 200 && r.body.user.id === joinedId && r.body.user.name === nm, 'ชื่อเดิม (ตัวพิมพ์/ช่องว่างต่างกัน) = คนเดิม');
+  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: 'a' } });
+  ok(r.status === 400, 'ชื่อสั้นเกินไปไม่ได้');
+  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: '<script>' } });
+  ok(r.status === 400, 'ชื่อมีสัญลักษณ์แปลกไม่ได้');
+  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: 'ต้น ฝ่ายขาย' } });
+  ok(r.status === 200, 'ชื่อภาษาไทยได้');
+  const pj = r.body.token;
+  r = await call('attack', '/api/attack/session', { method: 'POST', token: pj });
+  ok(r.status === 200 && r.body.nonce, 'ผู้เล่นที่เข้าด้วยชื่อตีบอสได้');
+
   // --- หยุดชั่วคราว / ดำเนินการต่อ (HP และเวลาที่เหลือต้องไม่เปลี่ยนระหว่างหยุด)
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   const lastSnap = () => events.filter((e) => e.type === 'snapshot').at(-1);

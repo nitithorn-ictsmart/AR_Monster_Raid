@@ -1,10 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, session, type Role, type User } from '../api';
 
+const LAST_NAME_KEY = 'raid.lastName'; // จำชื่อล่าสุดไว้เติมในช่องให้ ผู้เล่นยังต้องกดเข้าเองทุกครั้ง
+
 export default function Login({ role, onDone }: { role: Role; onDone: (u: User) => void }) {
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
-  const [needPassword, setNeedPassword] = useState(role === 'admin');
+  return role === 'admin' ? <AdminLogin onDone={onDone} /> : <PlayerJoin onDone={onDone} />;
+}
+
+// ผู้เล่น: พิมพ์ชื่อแล้วเข้าเล่น (ชื่อเดิม = คนเดิม ดาเมจสะสมต่อ)
+function PlayerJoin({ onDone }: { onDone: (u: User) => void }) {
+  const [name, setName] = useState(() => localStorage.getItem(LAST_NAME_KEY) ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -13,14 +18,52 @@ export default function Login({ role, onDone }: { role: Role; onDone: (u: User) 
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ token: string; user: User }>('/api/auth/login', {
-        body: { employeeCode: code.trim(), ...(needPassword ? { password } : {}) },
-      });
-      if (role === 'admin' && r.user.role !== 'admin') throw new ApiError(403, 'forbidden', 'บัญชีนี้ไม่ใช่ผู้ดูแล');
-      session.set(role, r.token, r.user);
+      const r = await api<{ token: string; user: User }>('/api/auth/join', { body: { name: name.trim() } });
+      session.set('player', r.token, r.user);
+      try { localStorage.setItem(LAST_NAME_KEY, r.user.name); } catch { /* ไม่เป็นไร */ }
       onDone(r.user);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'password_required') setNeedPassword(true);
+      setError(err instanceof Error ? err.message : 'เข้าเล่นไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="center-screen">
+      <form className="card login" onSubmit={submit}>
+        <div className="logo">🐉</div>
+        <h1>AR Monster Raid</h1>
+        <p className="muted">ตีบอสกลางออฟฟิศ — ช่วยกันปราบบอสให้ทันเวลา!</p>
+        <label>
+          ชื่อของคุณ
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="เช่น ต้น ฝ่ายขาย" autoComplete="nickname"
+            required minLength={2} maxLength={30} autoFocus />
+        </label>
+        <p className="muted small">ชื่อนี้จะขึ้นบนจอทีวีและตารางอันดับ ใช้ชื่อเดิมทุกครั้งเพื่อให้ดาเมจสะสมต่อ (ถ้าชื่อซ้ำกับคนอื่นจะถูกนับรวมกัน)</p>
+        {error && <div className="error">{error}</div>}
+        <button className="btn primary" disabled={busy}>{busy ? 'กำลังเข้า…' : '⚔️ เข้าเล่น'}</button>
+      </form>
+    </div>
+  );
+}
+
+function AdminLogin({ onDone }: { onDone: (u: User) => void }) {
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api<{ token: string; user: User }>('/api/auth/login', { body: { employeeCode: code.trim(), password } });
+      if (r.user.role !== 'admin') throw new ApiError(403, 'forbidden', 'บัญชีนี้ไม่ใช่ผู้ดูแล');
+      session.set('admin', r.token, r.user);
+      onDone(r.user);
+    } catch (err) {
       setError(err instanceof Error ? err.message : 'เข้าสู่ระบบไม่สำเร็จ');
     } finally {
       setBusy(false);
@@ -32,18 +75,16 @@ export default function Login({ role, onDone }: { role: Role; onDone: (u: User) 
       <form className="card login" onSubmit={submit}>
         <div className="logo">🐉</div>
         <h1>AR Monster Raid</h1>
-        <p className="muted">{role === 'admin' ? 'ระบบหลังบ้าน' : 'ตีบอสกลางออฟฟิศ — ช่วยกันปราบบอสให้ทันเวลา!'}</p>
+        <p className="muted">ระบบหลังบ้าน</p>
         <label>
-          รหัสพนักงาน
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="เช่น E0001" autoComplete="username"
+          รหัสผู้ดูแล
+          <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="username"
             autoCapitalize="characters" required maxLength={32} autoFocus />
         </label>
-        {needPassword && (
-          <label>
-            รหัสผ่าน
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-          </label>
-        )}
+        <label>
+          รหัสผ่าน
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+        </label>
         {error && <div className="error">{error}</div>}
         <button className="btn primary" disabled={busy}>{busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
       </form>

@@ -317,7 +317,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
               </>
             )}
             <p className="muted small">🔔 ถ้าไม่ได้ยินเสียง ให้ปิดโหมดเงียบของมือถือ</p>
-            <button className="btn link small" onClick={onLogout}>ออกจากระบบ ({user.code})</button>
+            <button className="btn link small" onClick={onLogout}>ไม่ใช่ {user.name}? เปลี่ยนชื่อ</button>
           </div>
         </div>
       )}
@@ -342,6 +342,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
             {endStatus === 'victory' && boss?.rewardText && <p>ปลดล็อกรางวัล: <b>{boss.rewardText}</b></p>}
             <p>ดาเมจของคุณ <b>{fmt(myDamage)}</b>{myRank ? ` (อันดับ ${myRank})` : ''}</p>
             <p className="muted">รอรอบถัดไปได้เลย</p>
+            <button className="btn link small" onClick={onLogout}>ไม่ใช่ {user.name}? เปลี่ยนชื่อ</button>
           </div>
         </div>
       )}

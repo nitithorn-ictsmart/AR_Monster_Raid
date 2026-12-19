@@ -10,12 +10,16 @@ export class ApiError extends Error {
 
 const key = (role: Role) => `raid.${role}`;
 
+// ผู้เล่นเก็บ token ใน sessionStorage: รีเฟรชกลางเกมยังเล่นต่อได้ แต่ปิดแท็บแล้วเปิดใหม่ต้องกรอกชื่อใหม่
+// admin เก็บใน localStorage (เปิดหน้าหลังบ้านค้างไว้ได้)
+try { localStorage.removeItem(key('player')); } catch { /* ล้าง token ผู้เล่นแบบเก่าที่เคยเก็บใน localStorage */ }
+const store = (role: Role) => (role === 'player' ? sessionStorage : localStorage);
 export const session = {
   get(role: Role): { token: string; user: User } | null {
-    try { return JSON.parse(localStorage.getItem(key(role)) || 'null'); } catch { return null; }
+    try { return JSON.parse(store(role).getItem(key(role)) || 'null'); } catch { return null; }
   },
-  set(role: Role, token: string, user: User) { localStorage.setItem(key(role), JSON.stringify({ token, user })); },
-  clear(role: Role) { localStorage.removeItem(key(role)); },
+  set(role: Role, token: string, user: User) { store(role).setItem(key(role), JSON.stringify({ token, user })); },
+  clear(role: Role) { store(role).removeItem(key(role)); },
 };
 
 export async function api<T = unknown>(

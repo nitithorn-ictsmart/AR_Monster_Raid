@@ -26,7 +26,7 @@
 | Path | Service | Port | หน้าที่ |
 |---|---|---|---|
 | `/` | React + TS build | – | Nginx เสิร์ฟจาก `/var/www/ar-raid/dist` |
-| `/api/auth/*` | auth-service | 3011 | ล็อกอินด้วยรหัสพนักงาน (SSO ทีหลัง), ออก JWT |
+| `/api/auth/*` | auth-service | 3011 | ผู้เล่นเข้าด้วยชื่อ (`/join`), admin ล็อกอินด้วยรหัส + รหัสผ่าน (`/login`), ออก JWT |
 | `/api/boss/*` | boss-service | 3012 | ข้อมูลบอส, HP, ควิซ, ไฟล์ `.mind` |
 | `/api/attack/*` | attack-service | 3013 (cluster 2x) | รับดาเมจ/สกิล, Nonce, Cooldown, Damage Cap, `DECRBY` HP, `ZSET` Top Damage |
 | `/api/raid-status` | raid-status-service | 3014 | WebSocket ส่ง HP, เวลา, Top Damage ไปจอทีวี (ตัด SSE ออกเพราะไม่มีใครใช้) |
@@ -119,7 +119,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - `.env` ใช้ไฟล์เดียวที่ `/opt/ar-raid/.env` (chmod 600) แทนการแยกไฟล์ต่อ service
 - ไฟล์ .mind/.glb cache แค่ 1 ชม. (ชื่อไฟล์ไม่มี hash) ส่วน JS/CSS ที่มี hash cache 7 วัน
 - PM2 รันด้วย user `arraid` แทน root, attack-service รัน 2 instance ตาม Blueprint, raid-status ต้องมี instance เดียวเท่านั้น
-- ผู้เล่นล็อกอินด้วยรหัสพนักงานอย่างเดียว (SSO ย้ายไป P8) ส่วน admin ต้องใส่รหัสผ่าน (scrypt) ต้องนำเข้ารายชื่อพนักงานจริงก่อนวันงาน
+- **ผู้เล่นเข้าด้วยการพิมพ์ชื่อ (v1.2, 19 ธ.ค.)** `POST /api/auth/join {name}` ไม่ต้องมีรายชื่อพนักงานล่วงหน้า ชื่อ 2–30 ตัว (ไทย/อังกฤษ/ตัวเลข/ช่องว่าง/`. _ -`) ระบบหาคนเดิมจาก `employees.name_key` (ตัวพิมพ์เล็ก ช่องว่างเดียว unique) ถ้าไม่เจอจะสร้างแถวใหม่ (`employee_code` = `P` + hex สุ่ม, role player) → **ชื่อซ้ำ = คนเดียวกัน ดาเมจรวมกัน และใครพิมพ์ชื่อคนอื่นก็เข้าแทนได้** (ยอมรับได้สำหรับเกมในออฟฟิศ) token ผู้เล่นเก็บใน `sessionStorage` (รีเฟรชกลางเกมเล่นต่อได้ ปิดแท็บแล้วเปิดใหม่ต้องกรอกชื่อใหม่ ช่องจะเติมชื่อล่าสุดไว้ให้) admin ยังล็อกอินด้วยรหัส + รหัสผ่าน (scrypt) ที่ `/api/auth/login` การ import CSV พนักงานยังใช้ได้แต่ไม่จำเป็นแล้ว
 - TV ต้องเปิดด้วย `/tv?key=<TV_DISPLAY_KEY>` (production บังคับให้ตั้ง และต้องยาว ≥ 16 ตัวอักษร)
 
 ---
