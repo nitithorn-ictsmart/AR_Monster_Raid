@@ -81,6 +81,11 @@ textarea { min-height: 4em; resize: vertical; }
 .skills { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: .5em; padding: .8em .8em calc(env(safe-area-inset-bottom) + .8em); background: linear-gradient(transparent, #000c); }
 .skill-btn { display: flex; flex-direction: column; align-items: center; gap: .1em; }
 .skill-btn small { font-size: .7em; font-weight: 400; opacity: .85; }
+.audio-btns { display: inline-flex; gap: .3em; pointer-events: auto; }
+.audio-btns button { background: #0009; border: 1px solid #fff3; color: #fff; border-radius: .6em; padding: .1em .5em; font-size: 1em; opacity: .7; }
+.audio-btns button.on { opacity: 1; border-color: var(--gold); }
+.tv-sound { position: fixed; inset: auto 0 6vh 0; margin: 0 auto; width: fit-content; z-index: 50; font-size: 3.5vh; padding: 1.2vh 3vw; border-radius: 2vh; border: 0; background: #1f6feb; color: #fff; animation: pulse 1.2s infinite; cursor: pointer; }
+.tv-audio { position: fixed; right: 1.5vh; bottom: 1.5vh; z-index: 50; font-size: 3vh; background: #0006; border: 0; color: #fff; border-radius: 1vh; padding: .4vh 1vh; opacity: .35; cursor: pointer; }
 .buffs { display: flex; gap: .5em; margin-top: .4em; flex-wrap: wrap; }
 .buff { padding: .15em .6em; border-radius: 999px; font-size: .8em; font-weight: 800; font-variant-numeric: tabular-nums; }
 .buff.overdrive { background: #0a6f80; box-shadow: 0 0 10px #35e0ff; }

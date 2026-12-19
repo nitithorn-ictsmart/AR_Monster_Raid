@@ -57,6 +57,8 @@ services/
 web/                    # React + TS (Vite): /play (มือถือ AR), /tv (จอทีวี), /admin  — แยกจาก workspaces
   src/ar/BossStage.ts   # MindAR + three.js (โหมด AR และโหมดไม่ใช้กล้อง), บอสสำรองเมื่อไม่มี .glb
   src/attackClient.ts   # nonce chain + รวมการแตะส่งทุก 400ms
+  src/skills.ts         # รายชื่อสกิล 4 แบบ (ต้องตรงกับ services/shared/src/skills.js)
+  src/audio.ts          # เสียงประกอบ (Web Audio + <audio>) ไฟล์อยู่ public/assets/audio (CC0)
   public/assets/targets # boss.mind + boss-trigger.png (ตอนนี้เป็นรูปตัวอย่างของ MindAR)
   public/assets/boss    # วาง boss.glb ที่นี่ (ยังไม่มี → ใช้บอสสำรองที่สร้างจากรูปทรงพื้นฐาน)
 db/                     # schema.sql, seed.sql (บอส + ควิซ ใช้บน prod ได้), seed-dev.sql (พนักงานปลอม 300 คน)
@@ -98,7 +100,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - `GET /api/boss/quiz` → `POST /api/boss/quiz/answer` ถ้าตอบถูกจะได้ charge 1 ครั้ง → `POST /api/attack/skill {nonce, skill}`
 - จอทีวี: WS `/api/raid-status/ws?key=TV_DISPLAY_KEY` (หรือ `?token=JWT`) ส่ง snapshot ทุก 250ms เมื่อข้อมูลเปลี่ยน และส่ง event `raid_start` / `skill` / `last_hit` / `raid_end` ทันที
 
-## ส่วนเพิ่ม v1.1: เสียงประกอบ, ควิซ 30 ข้อ, สกิล 4 แบบ (สกิล + ควิซ **ทำแล้วและขึ้น production** ส่วนเสียง **ยังไม่ได้ทำ**)
+## ส่วนเพิ่ม v1.1: เสียงประกอบ, ควิซ 30 ข้อ, สกิล 4 แบบ (**ทำแล้วและขึ้น production ทั้งหมด** เหลือทดสอบเสียงบนมือถือจริง)
 
 รายละเอียดเต็มอยู่ใน Blueprint **ข้อ 5** (`Dev Design and Scope/ar_monster_raid_technical_blueprint_ubuntu_nginx_pm2_edition.html`) ถ้าโค้ดกับเอกสารไม่ตรงให้ยึดเอกสาร สรุปที่ต้องจำ:
 
@@ -162,4 +164,4 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
 - [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
 - [ ] P8 หลังวันนี้
-- [~] P9 ส่วนเพิ่ม v1.1: ✅ ควิซ 30 ข้อ (เลือกสกิลก่อนชาร์จ, ไม่ซ้ำข้อ) + ✅ สกิล 4 แบบ (Overdrive/Rally) ทำแล้ว ขึ้น VM แล้ว smoke ผ่านผ่านโดเมนจริง (บัฟใช้ร่วมกันข้าม attack-service 2 instance ได้) DB migration อยู่ใน `db/schema.sql` (รันซ้ำได้ ผ่าน `npm run db:init` แล้วบน DB ที่ใช้ร่วมกัน) ⏳ ยังเหลือ: **เสียงประกอบ** (รอไฟล์เสียงถูกลิขสิทธิ์), **แก้ควิซ 22 ข้อใหม่เป็นเรื่องของบริษัทจริง**, ทดสอบมือถือจริง, ปรับตัวเลขสกิลหลังซ้อม ⚠️ load test 300 คนบน VM รอบหลังได้ 80–140 req/s (รอบก่อน ~227) แต่ทดลองปิดการอ่านบัฟแล้วก็ไม่ดีขึ้น → ตัวเลขบน VM นี้แกว่งมาก (ตัวยิงรันบน VM เดียวกัน) ต้องวัดจากเครื่องอื่น
+- [~] P9 ส่วนเพิ่ม v1.1: ✅ ควิซ 30 ข้อ (เลือกสกิลก่อนชาร์จ, ไม่ซ้ำข้อ) + ✅ สกิล 4 แบบ (Overdrive/Rally) ทำแล้ว ขึ้น VM แล้ว smoke ผ่านผ่านโดเมนจริง (บัฟใช้ร่วมกันข้าม attack-service 2 instance ได้) DB migration อยู่ใน `db/schema.sql` (รันซ้ำได้ ผ่าน `npm run db:init` แล้วบน DB ที่ใช้ร่วมกัน) ✅ เสียงประกอบ (`web/src/audio.ts`, ไฟล์ CC0 2.3 MB ใน `web/public/assets/audio/` ดู `LICENSE.md` จอทีวีเล่นเพลง `bgm-main` แล้วสลับเป็น `bgm-climax` เมื่อบอสเหลือ ≤ 30% หรือเวลา ≤ 60 วินาที มือถือมีเฉพาะเอฟเฟกต์ เพลงปิดเป็นค่าเริ่มต้น) ⏳ ยังเหลือ: **ฟังเสียงจริงแล้วเลือกเปลี่ยนเอฟเฟกต์ที่ไม่ถูกใจ** (เลือกจากชื่อและความยาว ยังไม่ได้ฟัง), **จอทีวีต้องแตะ "เปิดเสียง" ครั้งเดียว** (หรือเปิด Chrome kiosk ด้วย `--autoplay-policy=no-user-gesture-required`), **รัน `setup-ubuntu.sh` ซ้ำ** เพื่อให้ Nginx cache ไฟล์ mp3 แค่ 1 ชม. (ตอนนี้ได้ 7 วัน), **แก้ควิซ 22 ข้อใหม่เป็นเรื่องของบริษัทจริง**, ทดสอบมือถือจริง, ปรับตัวเลขสกิลหลังซ้อม ⚠️ load test 300 คนบน VM รอบหลังได้ 80–140 req/s (รอบก่อน ~227) แต่ทดลองปิดการอ่านบัฟแล้วก็ไม่ดีขึ้น → ตัวเลขบน VM นี้แกว่งมาก (ตัวยิงรันบน VM เดียวกัน) ต้องวัดจากเครื่องอื่น

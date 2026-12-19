@@ -874,7 +874,7 @@ sudo ufw enable</code></pre>
                     ส่วนเพิ่มเติม v1.1: เสียงประกอบ, ควิซ 30 ข้อ และสกิล 4 แบบ
                 </h2>
                 <div class="mb-6 px-4 py-3 rounded-xl text-sm bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/60">
-                    <strong>สถานะ (19 ธ.ค. 2026):</strong> ข้อ 5.2 สกิล 4 แบบ และ 5.3 ควิซ 30 ข้อ <strong>ใช้งานแล้ว</strong> (ขึ้น production และ smoke test ผ่าน) ส่วนข้อ 5.1 เสียงประกอบ <strong>ยังไม่ได้เขียนโค้ด</strong> (รอไฟล์เสียงที่ถูกลิขสิทธิ์) และควิซ 22 ข้อใหม่ยังเป็นตัวอย่างทั่วไป ต้องแก้เป็นเรื่องของบริษัทจริง
+                    <strong>สถานะ (19 ธ.ค. 2026):</strong> ข้อ 5.1 เสียงประกอบ, 5.2 สกิล 4 แบบ และ 5.3 ควิซ 30 ข้อ <strong>ใช้งานแล้ว</strong> (ขึ้น production) ไฟล์เสียงทั้งหมดเป็น CC0 แหล่งที่มาอยู่ที่ <code class="font-mono text-xs">web/public/assets/audio/LICENSE.md</code> ยังต้องทดสอบเสียงบนมือถือ iOS/Android จริง และแก้ควิซ 22 ข้อใหม่ (ตัวอย่างทั่วไป) เป็นเรื่องของบริษัทจริง
                 </div>
 
                 <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">ส่วนนี้เป็นฟีเจอร์เสริมที่ไม่เปลี่ยนสถาปัตยกรรมหลัก: ยังใช้ Redis <code class="font-mono text-xs">DECRBY</code> + <code class="font-mono text-xs">ZSET</code>, JWT + Nonce, และคำนวณดาเมจที่ Server เท่านั้น ไม่มี service ใหม่ ไม่มี port ใหม่ และไม่ต้องเพิ่ม library</p>

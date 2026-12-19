@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { api, ApiError, fmt, fmtTime, session, type User } from '../api';
 import { AttackClient } from '../attackClient';
+import { GameAudio } from '../audio';
 import { SKILLS, SKILL_HINT, SKILL_LABEL, type Skill } from '../skills';
 import { BossStage, type StageMode } from '../ar/BossStage';
 import { useNow, useRaidStatus, type RaidEvent } from '../useRaidStatus';
@@ -12,6 +13,9 @@ interface BossInfo {
 }
 interface Quiz { quizId: number; question: string; choices: string[]; skill: Skill; answerWithinSec: number }
 interface Floater { id: number; x: number; y: number; text: string; cls: string }
+
+// มือถือ: เปิดเอฟเฟกต์ ปิดเพลงพื้นหลังเป็นค่าเริ่มต้น (คนเกือบ 300 คนอยู่ห้องเดียวกัน) เพลงหลักเล่นที่จอทีวี
+const audio = new GameAudio('raid.audio.play', { sfx: true, music: false });
 
 interface Buff { until: number; mult: number } // เวลาของ Server (ms)
 const NO_BUFF: Buff = { until: 0, mult: 0 };
@@ -41,6 +45,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [buffs, setBuffs] = useState<{ overdrive: Buff; rally: Buff }>({ overdrive: NO_BUFF, rally: NO_BUFF });
   const [rallyCdUntil, setRallyCdUntil] = useState(0); // Rally ใช้ซ้ำได้เมื่อไหร่ (เวลาของ Server)
   const [stageError, setStageError] = useState('');
+  const [audioPrefs, setAudioPrefs] = useState(audio.prefs);
 
   const stageEl = useRef<HTMLDivElement>(null);
   const stage = useRef<BossStage | null>(null);
@@ -98,6 +103,8 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       setFeed((f) => [`🏆 ${e.name} ปิดฉากบอส!`, ...f].slice(0, 3));
     } else if (e.type === 'raid_end') {
       setEndStatus(e.status); setHp(e.hp); setPhase('ended');
+      audio.play(e.status === 'victory' ? 'victory' : 'fail', 0.8);
+      audio.music(null);
       client.current?.stop();
       if (e.status === 'victory') stage.current?.setDefeated();
     }
@@ -114,6 +121,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   async function startGame(m: StageMode) {
     if (!boss?.active || !stageEl.current) return;
+    void audio.unlock(); // ต้องเรียกตอนผู้ใช้กดปุ่ม ไม่งั้นเบราว์เซอร์ไม่ให้เล่นเสียง
     setMode(m);
     setStageError('');
     setPhase('starting');
@@ -127,7 +135,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
         onHit: (r) => {
           setHp(r.hp);
           setMyDamage((d) => d + r.damage);
-          if (r.kind !== 'tap') stage.current?.hit(r.kind);
+          if (r.kind !== 'tap') { stage.current?.hit(r.kind); audio.play(r.kind); }
         },
         onEnded: (reason) => { if (reason === 'logged_out') onLogout(); else void loadBoss(); },
         onError: showToast,
@@ -136,6 +144,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       await c.start();
       client.current = c;
       setPhase('playing');
+      audio.music('main');
     } catch (err) {
       stopGame();
       setPhase('lobby');
@@ -145,10 +154,18 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
     }
   }
 
+  function toggleAudio(k: 'sfx' | 'music') {
+    audio.setPrefs({ [k]: !audio.prefs[k] });
+    setAudioPrefs(audio.prefs);
+    void audio.unlock();
+    if (k === 'music' && audio.prefs.music && phase === 'playing') audio.music('main');
+  }
+
   function onTap(e: PointerEvent<HTMLDivElement>) {
     if (phase !== 'playing' || !found || !client.current) return;
     client.current.tap();
     stage.current?.hit('tap');
+    audio.play('tap', 0.5, 0.9 + Math.random() * 0.3);
     navigator.vibrate?.(8);
     const id = ++floaterId.current;
     const m = client.current?.mult ?? 1;
@@ -160,6 +177,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
     try {
       setQuizResult(null);
       setQuiz(await api<Quiz>(`/api/boss/quiz?skill=${skill}`, { as: 'player' }));
+      audio.play('quiz');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'quiz_cooldown') {
         setQuizCooldownUntil(Date.now() + Number(err.body.retryAfterSec || 15) * 1000);
@@ -174,6 +192,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       const r = await api<{ correct: boolean; correctIndex: number; skill: Skill; chargeTtlSec: number }>(
         '/api/boss/quiz/answer', { body: { quizId: quiz.quizId, answerIndex: i }, as: 'player' });
       setQuizResult({ correct: r.correct, correctIndex: r.correctIndex, picked: i });
+      audio.play(r.correct ? 'right' : 'wrong');
       setQuizCooldownUntil(Date.now() + 15000);
       if (r.correct) setCharges((c) => ({ ...c, [r.skill]: Date.now() + r.chargeTtlSec * 1000 }));
       setTimeout(() => { setQuiz(null); setQuizResult(null); }, r.correct ? 1200 : 2000);
@@ -225,6 +244,10 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
         <div className="hud-sub">
           <span>{user.name}</span>
           <span>ดาเมจของฉัน <b>{fmt(myDamage)}</b>{myRank ? ` · อันดับ ${myRank}` : ''}</span>
+          <span className="audio-btns">
+            <button onClick={() => toggleAudio('sfx')} title="เอฟเฟกต์เสียง">{audioPrefs.sfx ? '🔊' : '🔇'}</button>
+            <button onClick={() => toggleAudio('music')} title="เพลงพื้นหลัง" className={audioPrefs.music ? 'on' : ''}>🎵</button>
+          </span>
           <span className={`dot ${connected ? 'ok' : ''}`} title={connected ? 'เชื่อมต่อแล้ว' : 'กำลังเชื่อมต่อ'} />
         </div>
         <div className="buffs">
@@ -288,6 +311,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
                 <p className="muted">หน้านี้จะอัปเดตเองเมื่อบอสปรากฏตัว</p>
               </>
             )}
+            <p className="muted small">🔔 ถ้าไม่ได้ยินเสียง ให้ปิดโหมดเงียบของมือถือ</p>
             <button className="btn link small" onClick={onLogout}>ออกจากระบบ ({user.code})</button>
           </div>
         </div>
