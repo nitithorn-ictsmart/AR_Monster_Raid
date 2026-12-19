@@ -98,6 +98,19 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - `GET /api/boss/quiz` → `POST /api/boss/quiz/answer` ถ้าตอบถูกจะได้ charge 1 ครั้ง → `POST /api/attack/skill {nonce, skill}`
 - จอทีวี: WS `/api/raid-status/ws?key=TV_DISPLAY_KEY` (หรือ `?token=JWT`) ส่ง snapshot ทุก 250ms เมื่อข้อมูลเปลี่ยน และส่ง event `raid_start` / `skill` / `last_hit` / `raid_end` ทันที
 
+## ส่วนเพิ่ม v1.1: เสียงประกอบ, ควิซ 30 ข้อ, สกิล 4 แบบ (ออกแบบแล้ว **ยังไม่ได้เขียนโค้ด**)
+
+รายละเอียดเต็มอยู่ใน Blueprint **ข้อ 5** (`Dev Design and Scope/ar_monster_raid_technical_blueprint_ubuntu_nginx_pm2_edition.html`) ถ้าโค้ดกับเอกสารไม่ตรงให้ยึดเอกสาร สรุปที่ต้องจำ:
+
+- **เสียง:** เพลงหลักเล่นที่จอทีวี `/tv` (ต่อลำโพงโถงกลาง) ส่วนมือถือมีแต่เอฟเฟกต์สั้น ๆ **ปิดเพลงพื้นหลังเป็นค่าเริ่มต้น** (คนเกือบ 300 คนอยู่ห้องเดียวกัน) ใช้ Web Audio API ไฟล์เดียว `web/src/audio.ts` ไม่เพิ่ม library ไฟล์ mp3 อยู่ที่ `web/public/assets/audio/` รวม ≤ ~3 MB เสียงต้องเริ่มหลังผู้ใช้แตะ (autoplay policy) ไม่ต้องแก้ฝั่ง Server เพิ่ม mp3 ใน location cache 1 ชม. ของ Nginx (CSP มี `media-src 'self'` แล้ว) ใช้เฉพาะไฟล์ที่ใช้ได้ถูกลิขสิทธิ์ และจดแหล่งที่มาใน `LICENSE.md`
+- **สกิล 4 แบบ:** `critical` (500) / `ultimate` (2000) เดิม + `overdrive` (บัฟส่วนตัว ดาเมจแตะ ×3 นาน 8 วินาที) + `rally` (บัฟทั้งทีม ดาเมจแตะ ×2 นาน 10 วินาที cooldown ทั้งรอบ 45 วินาที) บัฟบวกกันไม่คูณ (สูงสุด ×4) ค่าทั้งหมดอยู่ใน `.env` (`OVERDRIVE_MULT/SEC`, `RALLY_MULT/SEC/COOLDOWN_SEC`)
+  - บัฟเก็บใน Redis ด้วย TTL เท่านั้น (`raid:{id}:buff:team`, `raid:{id}:buff:{empId}`, `raid:{id}:rally-cd`) **ห้ามเก็บใน process** ตัวคูณคำนวณที่ Server ใน `/api/attack/tap` ด้วย `MGET` ครั้งเดียว Client ส่งตัวคูณมาเองไม่ได้
+  - Rally ซ้ำในช่วง cooldown → 409 `rally_cooldown` และ **ไม่เสีย charge**
+  - ต้อง migration DB ขยาย CHECK ของ `quizzes.skill` และ `damage_logs.kind` (DB ใช้ร่วมกับ production ห้ามลบข้อมูลเดิม)
+- **ควิซ 30 ข้อ:** Critical 10 / Overdrive 7 / Rally 7 / Ultimate 6 ผู้เล่น**เลือกสกิลก่อน** แล้ว `GET /api/boss/quiz?skill=...` สุ่มจากกลุ่มของสกิลนั้น (ไม่ส่ง skill = สุ่มเหมือนเดิม) และไม่ซ้ำข้อเดิมในรอบเดียวกัน (`raid:{id}:quizseen:{empId}`) 22 ข้อใหม่เป็นตัวอย่างทั่วไป **ต้องแก้เป็นเรื่องของบริษัทจริง**
+- ⚠️ ทุกการแตะต้องอ่าน Redis เพิ่ม 1 ครั้ง ขณะที่ VM 2 vCPU เต็มที่ 300 คนอยู่แล้ว → ต้อง load test ซ้ำหลังทำ
+- งานที่ต้องแก้: `db/schema.sql` + migration + `seed.sql`, `services/shared` (config, keys, store: mget/sAdd/sMembers ทั้ง 2 adapter), attack-service, boss-service, raid-status-service, web (Play/Tv/Admin/BossStage/audio.ts), `infra/nginx/ar-raid`, tests (smoke + load)
+
 ## จุดที่ต่างจาก Blueprint (แก้แล้วใน infra/)
 - Nginx `limit_req_zone $binary_remote_addr` ใช้ไม่ได้ เพราะทุก request มาจาก cloudflared (127.0.0.1) และพนักงานทั้งออฟฟิศอยู่หลัง NAT เดียวกัน จึงเปลี่ยนไปใช้ key เป็น `$http_authorization` (ต่อผู้ใช้) และใช้ `real_ip_header CF-Connecting-IP`
 - `.env` ใช้ไฟล์เดียวที่ `/opt/ar-raid/.env` (chmod 600) แทนการแยกไฟล์ต่อ service
@@ -124,6 +137,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 | **P6 Test** | 20:30–22:30 | load test 300 คนพร้อมกัน, ทดสอบกันโกง (bot/nonce ซ้ำ/ดาเมจปลอม), ทดสอบมือถือจริง iOS + Android, แก้บั๊ก | HP ไม่ติดลบ/ไม่ race, bot โดนบล็อก, ไม่มี error 5xx |
 | **P7 Deploy** | 22:30–24:00 | ขึ้น Ubuntu VM จริง, ผูก DNS/Tunnel, ทดสอบ backup + restore, smoke test ผ่าน `raid.<domain>` | เล่นได้ผ่าน URL จริง, backup ถูกสร้าง |
 | **P8 หลังวันนี้** | – | SSO บริษัท, ปั้นโมเดลบอสจริง, ซ้อมหน้างาน (Wi-Fi โถงกลาง), ทดสอบมือถือรุ่นเก่า, ส่ง backup ไป off-site ด้วย rclone | ก่อนวันจัดงานจริง |
+| **P9 ส่วนเพิ่ม v1.1** | – | ควิซ 30 ข้อ + เลือกสกิลก่อนชาร์จ (2–3 ชม.) → สกิล Overdrive/Rally (3–4 ชม.) → เสียงประกอบ (2–3 ชม. ต้องมีไฟล์เสียงก่อน) → load test + มือถือจริง + deploy (1–2 ชม.) รวมราว 1 วันทำงาน | smoke ผ่านครบ 4 สกิล, ดาเมจตรงกัน 3 แหล่ง, ไม่มี 5xx, เสียงเล่นได้ทั้ง iOS/Android |
 
 ### สิ่งที่ต้องมีก่อนเริ่มหรือระหว่างทำ
 - Ubuntu 24.04 VM: ✅ มีแล้ว / สิทธิ์ SSH: ⏳ รอคุย ต้องมีก่อน P7
@@ -148,3 +162,4 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
 - [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
 - [ ] P8 หลังวันนี้
+- [ ] P9 ส่วนเพิ่ม v1.1 (เสียง / ควิซ 30 ข้อ / สกิล 4 แบบ): **ออกแบบแล้วใน Blueprint ข้อ 5 และ CLAUDE.md ยังไม่ได้เขียนโค้ด** รอผู้ใช้ยืนยันแล้วเริ่มตามลำดับในตาราง P9 (ต้องการไฟล์เพลง/เอฟเฟกต์ที่ถูกลิขสิทธิ์ และคำถามควิซจริงของบริษัท)

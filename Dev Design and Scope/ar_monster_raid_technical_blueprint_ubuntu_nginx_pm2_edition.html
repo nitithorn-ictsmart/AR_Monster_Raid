@@ -141,6 +141,7 @@
                     <a href="#topic-8" class="toc-link block px-3 py-1 rounded-r-lg border-l-2 border-transparent text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">8) Backup ด้วย Bash + Cron</a>
                 </div>
                 <a href="#section-4" class="toc-link block px-3 py-2 rounded-r-lg border-l-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">4. สเปกและการติดตั้ง Ubuntu VM</a>
+                <a href="#section-5" class="toc-link block px-3 py-2 rounded-r-lg border-l-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">5. ส่วนเพิ่มเติม v1.1 (เสียง/ควิซ/สกิล)</a>
             </nav>
 
             <!-- Sidebar Actions -->
@@ -402,7 +403,7 @@
                         <div class="w-9 h-9 rounded-xl bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 font-bold flex items-center justify-center mb-3">3</div>
                         <h3 class="font-bold text-slate-900 dark:text-white text-sm mb-2">โจมตี &amp; ชาร์จสกิล (AR)</h3>
                         <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                            แตะหน้าจอรัวยิงพลังใส่บอส หรือตอบคำถามควิซสั้นๆ เกี่ยวกับบริษัทเพื่อชาร์จสกิลโจมตีแรง (<strong>Critical / Ultimate</strong>) บนหน้าจอมือถือ
+                            แตะหน้าจอรัวยิงพลังใส่บอส หรือตอบคำถามควิซสั้นๆ เกี่ยวกับบริษัทเพื่อชาร์จสกิลโจมตีแรง (<strong>Critical / Ultimate / Overdrive / Rally</strong> ดู <a href="#section-5" class="underline">ข้อ 5</a>) บนหน้าจอมือถือ
                         </p>
                     </div>
 
@@ -864,6 +865,193 @@ sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow 22/tcp    # แนะนำให้จำกัด IP ผ่าน VPN เช่น: sudo ufw allow from 10.8.0.0/24 to any port 22
 sudo ufw enable</code></pre>
+                </div>
+            </section>
+
+            <section id="section-5" class="mb-12 scroll-mt-20">
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-3 mb-5">
+                    <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-ubuntu-500 text-white text-sm font-bold">5</span>
+                    ส่วนเพิ่มเติม v1.1: เสียงประกอบ, ควิซ 30 ข้อ และสกิล 4 แบบ
+                </h2>
+                <div class="mb-6 px-4 py-3 rounded-xl text-sm bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/60">
+                    <strong>สถานะ:</strong> ออกแบบแล้ว (19 ธ.ค. 2026) <strong>ยังไม่ได้เขียนโค้ด</strong> เมื่อทำเสร็จให้เปลี่ยนสถานะเป็น "ใช้งานแล้ว" และอัปเดต <code class="font-mono text-xs">CLAUDE.md</code> ด้วย
+                </div>
+
+                <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">ส่วนนี้เป็นฟีเจอร์เสริมที่ไม่เปลี่ยนสถาปัตยกรรมหลัก: ยังใช้ Redis <code class="font-mono text-xs">DECRBY</code> + <code class="font-mono text-xs">ZSET</code>, JWT + Nonce, และคำนวณดาเมจที่ Server เท่านั้น ไม่มี service ใหม่ ไม่มี port ใหม่ และไม่ต้องเพิ่ม library</p>
+
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.1 เสียงประกอบระหว่างตีบอส</h3>
+
+                <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4"><strong>หลักคิด:</strong> พนักงานเกือบ 300 คนยืนอยู่ในโถงเดียวกัน ถ้าทุกเครื่องเปิดเพลงพื้นหลังพร้อมกันจะกลายเป็นเสียงรบกวน จึงแยกหน้าที่ตามอุปกรณ์</p>
+
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">อุปกรณ์</th><th class="px-5 py-3.5">เสียงที่เล่น</th><th class="px-5 py-3.5">ค่าเริ่มต้น</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">จอทีวี <code class="font-mono text-xs">/tv</code></td><td class="px-5 py-3 align-top">เพลงประกอบหลัก (วนซ้ำ) เพลงช่วงท้าย (HP ≤ 30% หรือเหลือเวลา ≤ 60 วินาที ค่อย ๆ เฟดสลับ) เสียง Victory / หมดเวลา เสียงเตือนเมื่อมีคนใช้ Ultimate หรือ Rally</td><td class="px-5 py-3 align-top">เปิด (ต่อลำโพงโถงกลาง)</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">มือถือ <code class="font-mono text-xs">/play</code></td><td class="px-5 py-3 align-top">เอฟเฟกต์สั้น ๆ: แตะโดนบอส, สกิลทั้ง 4 แบบ, ตอบควิซถูก/ผิด, ชาร์จพร้อมใช้, Victory</td><td class="px-5 py-3 align-top">เปิดเอฟเฟกต์ (เบา) / <strong>เพลงพื้นหลังปิด</strong> มีปุ่ม 🔊 เปิดเองได้</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">ข้อจำกัดของเบราว์เซอร์ที่ต้องรับมือ</h3>
+
+                <ul class="list-disc pl-5 space-y-1.5 text-sm text-slate-600 dark:text-slate-300 mb-4">
+                    <li><strong>Autoplay:</strong> เบราว์เซอร์ไม่ให้เล่นเสียงจนกว่าผู้ใช้จะแตะหน้าจอ มือถือแก้โดยเริ่มเสียงตอนกดปุ่ม "สแกนป้าย" / "เล่นแบบไม่ใช้กล้อง" ส่วนจอทีวีให้แสดงปุ่ม "แตะเพื่อเปิดเสียง" ครั้งเดียว หรือเปิด Chrome แบบ kiosk ด้วย <code class="font-mono text-xs">--autoplay-policy=no-user-gesture-required</code></li>
+                    <li><strong>iOS:</strong> สวิตช์ปิดเสียง (silent switch) จะปิดเสียงเว็บด้วย ต้องแจ้งผู้เล่นในหน้า lobby ว่ามือถือต้องไม่อยู่โหมดเงียบ</li>
+                    <li><strong>ขนาดไฟล์:</strong> รวมไม่เกิน ~3 MB เพลงหลักแบบ mp3 ไม่เกิน ~1.5 MB (วนซ้ำได้ไม่สะดุด) เอฟเฟกต์เป็น mp3 สั้น ๆ รวมกันไม่เกิน ~500 KB โหลดล่วงหน้าตอนเข้าหน้า lobby เพื่อไม่ให้ Wi-Fi โถงกลางสะดุดตอนเล่น</li>
+                    <li><strong>ลิขสิทธิ์:</strong> ใช้เฉพาะไฟล์ที่ซื้อสิทธิ์หรือเป็น CC0 / royalty-free ที่ใช้ในองค์กรได้ ห้ามใช้เพลงเกม/หนังที่มีลิขสิทธิ์ และให้จดแหล่งที่มาไว้ที่ <code class="font-mono text-xs">web/public/assets/audio/LICENSE.md</code></li>
+                </ul>
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">แนวทางพัฒนา</h3>
+
+                <ul class="list-disc pl-5 space-y-1.5 text-sm text-slate-600 dark:text-slate-300 mb-4">
+                    <li>เพิ่มไฟล์เดียว <code class="font-mono text-xs">web/src/audio.ts</code> ใช้ Web Audio API ของเบราว์เซอร์ (ไม่ใช้ library): โหลดเอฟเฟกต์เป็น buffer, เพลงหลักใช้ <code class="font-mono text-xs">HTMLAudioElement</code> วนซ้ำ มีฟังก์ชัน <code class="font-mono text-xs">play(name)</code>, <code class="font-mono text-xs">music(on)</code>, <code class="font-mono text-xs">setMuted()</code> เก็บค่าปิด/เปิดใน <code class="font-mono text-xs">localStorage</code></li>
+                    <li>ไฟล์เสียงวางที่ <code class="font-mono text-xs">web/public/assets/audio/</code> (mp3 อย่างเดียว เล่นได้ทุกเครื่องรวม iOS)</li>
+                    <li><strong>ไม่ต้องแก้ฝั่ง Server</strong> ทุกเหตุการณ์ที่ต้องใช้เสียงมีอยู่แล้ว: Play ใช้ผลตอบกลับของ tap/skill/quiz และ TV ใช้ WebSocket event <code class="font-mono text-xs">raid_start / skill / last_hit / raid_end</code> กับ snapshot</li>
+                    <li><strong>Nginx:</strong> CSP มี <code class="font-mono text-xs">media-src 'self'</code> อยู่แล้ว ต้องเพิ่มนามสกุล <code class="font-mono text-xs">mp3</code> เข้า location ที่ cache 1 ชั่วโมง (ชื่อไฟล์ไม่มี hash เหมือน .mind/.glb)</li>
+                </ul>
+
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.2 สกิลโจมตี 4 แบบ (เดิม 2)</h3>
+
+                <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">เพิ่ม 2 สกิลที่เป็น <strong>บัฟ</strong> (ไม่ใช่ดาเมจก้อนเดียว) เพื่อให้เกิดการเล่นเป็นทีม และทำให้ผู้เล่นมีเหตุผลต้องตอบควิซหลายแบบ</p>
+
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">สกิล</th><th class="px-5 py-3.5">ผล</th><th class="px-5 py-3.5">ควิซที่ใช้ปลดล็อก</th><th class="px-5 py-3.5">ค่าตั้งต้น (ปรับใน .env)</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">⚡ Critical</td><td class="px-5 py-3 align-top">ดาเมจก้อนเดียว (เดิม)</td><td class="px-5 py-3 align-top">ง่าย</td><td class="px-5 py-3 align-top"><code class="font-mono text-xs">CRITICAL_DAMAGE=500</code></td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">🔥 Ultimate</td><td class="px-5 py-3 align-top">ดาเมจก้อนเดียว (เดิม)</td><td class="px-5 py-3 align-top">ยาก</td><td class="px-5 py-3 align-top"><code class="font-mono text-xs">ULTIMATE_DAMAGE=2000</code></td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">💨 Overdrive (ใหม่)</td><td class="px-5 py-3 align-top">บัฟ<strong>ส่วนตัว</strong>: ดาเมจการแตะของผู้ใช้เองเพิ่ม +200% (รวมเป็น ×3) นาน 8 วินาที</td><td class="px-5 py-3 align-top">ปานกลาง</td><td class="px-5 py-3 align-top"><code class="font-mono text-xs">OVERDRIVE_MULT=3</code><br><code class="font-mono text-xs">OVERDRIVE_SEC=8</code></td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">📣 Rally (ใหม่)</td><td class="px-5 py-3 align-top">บัฟ<strong>ทั้งทีม</strong>: ดาเมจการแตะของทุกคนเพิ่ม +100% (รวมเป็น ×2) นาน 10 วินาที มี cooldown ทั้งรอบ 45 วินาที กันไม่ให้เปิดค้าง</td><td class="px-5 py-3 align-top">ปานกลาง (หัวข้อทีมเวิร์ก / วัฒนธรรมองค์กร)</td><td class="px-5 py-3 align-top"><code class="font-mono text-xs">RALLY_MULT=2</code><br><code class="font-mono text-xs">RALLY_SEC=10</code><br><code class="font-mono text-xs">RALLY_COOLDOWN_SEC=45</code></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">ถ้ามีทั้ง Overdrive และ Rally พร้อมกัน ให้ <strong>บวกโบนัส</strong> ไม่คูณกัน (1 + 2 + 1 = ×4 สูงสุด) กันดาเมจพุ่งเกินคาด ตัวเลขทั้งหมดเป็นค่าเริ่มต้น ต้องปรับตามผลซ้อมจริง: Overdrive เต็มเวลาให้ดาเมจเพิ่มราว 1,900 (ใกล้เคียง Ultimate) ส่วน Rally ให้ดาเมจรวมทีมเพิ่มตามจำนวนคนที่กำลังแตะ ควรทดลองกับ load test แล้วค่อยปรับ HP บอส</p>
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">วิธีทำงานฝั่ง Server (ยังคงกฎเดิมทุกข้อ)</h3>
+
+                <div class="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 shadow-sm mb-6">
+                    <pre class="p-4 text-xs sm:text-sm font-mono overflow-x-auto leading-relaxed"><code>POST /api/attack/skill {nonce, skill}     # ใช้ endpoint เดิม skill = critical | ultimate | overdrive | rally
+  1. consume nonce + ตรวจว่าชาร์จไว้แล้ว (getDel charge) เหมือนเดิม
+  2. critical / ultimate → หัก HP ด้วย applyDamage (เหมือนเดิม)
+  3. overdrive → SET raid:{id}:buff:{empId}  = mult  EX OVERDRIVE_SEC
+  4. rally     → SET raid:{id}:rally-cd NX EX RALLY_COOLDOWN_SEC   (ไม่ได้ = 409 rally_cooldown และไม่ใช้ charge)
+                 SET raid:{id}:buff:team    = mult  EX RALLY_SEC
+  5. publish event {type:'skill', skill, name, until} ไปจอทีวีผ่าน Redis Pub/Sub
+
+POST /api/attack/tap
+  - อ่านบัฟด้วย MGET ครั้งเดียว (buff:team + buff:{empId}) แล้วคูณกับ TAP_DAMAGE ที่ Server
+  - จำนวนแตะยังถูกจำกัดด้วย MAX_TAPS_PER_SEC เหมือนเดิม Client ส่งตัวคูณมาเองไม่ได้</code></pre>
+                </div>
+
+                <ul class="list-disc pl-5 space-y-1.5 text-sm text-slate-600 dark:text-slate-300 mb-4">
+                    <li><strong>ห้ามเก็บบัฟในหน่วยความจำของ process</strong> (attack-service รัน 2 instance) เก็บใน Redis ทั้งหมดและให้หมดอายุเองด้วย TTL</li>
+                    <li>การใช้สกิลบันทึกลง <code class="font-mono text-xs">damage_logs</code> เป็นแถว <code class="font-mono text-xs">kind=overdrive|rally</code> (damage = 0) เพื่อให้หน้าสรุปผลนับจำนวนสกิลได้ (query เดิมนับ <code class="font-mono text-xs">kind &lt;&gt; 'tap'</code> อยู่แล้ว) ดาเมจที่เพิ่มจากบัฟจะอยู่ในแถว tap ตามปกติ</li>
+                    <li>ทุกการแตะ/ใช้สกิลต้องอ่าน Redis เพิ่ม 1 ครั้ง (MGET) VM ปัจจุบัน 2 vCPU ใกล้เต็มที่ 300 คน จึงต้องวัด load test ซ้ำหลังเพิ่ม</li>
+                    <li>จอทีวีแสดงแถบ "Rally กำลังทำงาน" จาก event และฟิลด์ <code class="font-mono text-xs">buffs</code> ใน snapshot (เพื่อให้คนที่เปิดจอทีวีทีหลังเห็นด้วย)</li>
+                </ul>
+
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.3 ควิซ 30 ข้อ</h3>
+
+                <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">เดิมมีตัวอย่าง 8 ข้อ และเลือกสุ่มทั้งหมด ผู้ใช้ไม่รู้ว่าจะได้สกิลอะไร ทำให้สกิลบางแบบหายาก จึงเปลี่ยนให้ <strong>ผู้เล่นเลือกสกิลที่อยากชาร์จก่อน</strong> แล้ว Server สุ่มคำถามจากกลุ่มของสกิลนั้น</p>
+
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">สกิล</th><th class="px-5 py-3.5">จำนวนข้อ</th><th class="px-5 py-3.5">ระดับ/หัวข้อ</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">⚡ Critical</td><td class="px-5 py-3 align-top">10</td><td class="px-5 py-3 align-top">ง่าย: ความปลอดภัยไซเบอร์ / ความปลอดภัยในที่ทำงาน / ประหยัดพลังงาน</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">💨 Overdrive</td><td class="px-5 py-3 align-top">7</td><td class="px-5 py-3 align-top">ปานกลาง: นโยบายและขั้นตอนทำงานของบริษัท</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">📣 Rally</td><td class="px-5 py-3 align-top">7</td><td class="px-5 py-3 align-top">ปานกลาง: ทีมเวิร์ก วัฒนธรรมองค์กร ค่านิยมบริษัท</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">🔥 Ultimate</td><td class="px-5 py-3 align-top">6</td><td class="px-5 py-3 align-top">ยาก: เหตุฉุกเฉิน, ข้อมูลเฉพาะของบริษัท</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">รวม</td><td class="px-5 py-3 align-top">30</td><td class="px-5 py-3 align-top">ข้อ 1–8 เดิมคงไว้ เพิ่มอีก 22 ข้อ</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <ul class="list-disc pl-5 space-y-1.5 text-sm text-slate-600 dark:text-slate-300 mb-4">
+                    <li><strong>API:</strong> <code class="font-mono text-xs">GET /api/boss/quiz?skill=rally</code> (ไม่ส่ง <code class="font-mono text-xs">skill</code> = สุ่มเหมือนเดิม) <code class="font-mono text-xs">POST /api/boss/quiz/answer</code> เหมือนเดิม ถ้าตอบถูกได้ 1 charge ของสกิลนั้น</li>
+                    <li><strong>ไม่ให้ซ้ำ:</strong> จำ id ข้อที่คนนี้เจอแล้วในรอบนี้ใน Redis (<code class="font-mono text-xs">raid:{id}:quizseen:{empId}</code> ใช้ SADD/SMEMBERS) เลือกสุ่มจากข้อที่ยังไม่เจอ ถ้าหมดกลุ่มให้เริ่มวนใหม่ ต้องเพิ่มคำสั่ง set ลงใน store ทั้งแบบ Redis และ in-memory</li>
+                    <li><strong>เนื้อหา:</strong> 22 ข้อใหม่เป็นคำถามตัวอย่างทั่วไป เจ้าของงานต้องแก้เป็นเรื่องของบริษัทจริงผ่านหน้า <code class="font-mono text-xs">/admin</code> (เพิ่มตัวเลือกสกิลให้ครบ 4 แบบในฟอร์ม) หรือถ้าต้องการแก้พร้อมกันทีเดียวให้เพิ่มสคริปต์นำเข้าควิซจาก CSV แบบเดียวกับ <code class="font-mono text-xs">import-employees</code></li>
+                    <li>การตรวจคำตอบยังทำที่ Server เท่านั้น และ cooldown ตอบควิซ 15 วินาทีต่อคนยังคงเดิม</li>
+                </ul>
+
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.4 สิ่งที่ต้องแก้ในโค้ด</h3>
+
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">ส่วน</th><th class="px-5 py-3.5">สิ่งที่ต้องทำ</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">db/schema.sql</code> + migration</td><td class="px-5 py-3 align-top">ขยาย CHECK ของ <code class="font-mono text-xs">quizzes.skill</code> และ <code class="font-mono text-xs">damage_logs.kind</code> ให้รับ overdrive, rally สร้างไฟล์ migration แยก (DB ตัวเดียวกับ production รันซ้ำได้ ไม่ลบข้อมูลเดิม) และเพิ่มควิซ 22 ข้อใน <code class="font-mono text-xs">seed.sql</code></td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">services/shared</code></td><td class="px-5 py-3 align-top">config: ค่า OVERDRIVE_* และ RALLY_* (มีค่าเริ่มต้นใน .env.example), keys: buff/rally-cd/quizseen, store: เพิ่ม mget และ set (sAdd/sMembers) ทั้ง 2 adapter</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">attack-service</code></td><td class="px-5 py-3 align-top">ข้อ 5.2: skill ใหม่ 2 แบบ, ตัวคูณดาเมจตอน tap</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">boss-service</code></td><td class="px-5 py-3 align-top">ข้อ 5.3: quiz?skill= และไม่สุ่มข้อซ้ำ</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">raid-status-service</code></td><td class="px-5 py-3 align-top">ส่ง buffs ใน snapshot และ event ของสกิลใหม่</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">web/</code></td><td class="px-5 py-3 align-top">Play: ปุ่มสกิล 4 ปุ่ม (2×2) + เลือกสกิลก่อนชาร์จ + ตัวนับเวลาบัฟ, Tv: แถบบัฟและไอคอนสกิลใหม่, Admin: ตัวเลือกสกิล 4 แบบ, BossStage: เอฟเฟกต์ใหม่, ไฟล์ <code class="font-mono text-xs">audio.ts</code> + ไฟล์เสียง</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">infra/nginx/ar-raid</code></td><td class="px-5 py-3 align-top">เพิ่ม mp3 ใน location ที่ cache 1 ชั่วโมง แล้ว deploy + reload</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white"><code class="font-mono text-xs">tests/</code></td><td class="px-5 py-3 align-top">smoke: ใช้ครบ 4 สกิล, Rally ซ้ำในช่วง cooldown ได้ 409 และไม่เสีย charge, บัฟหมดอายุแล้วดาเมจกลับเป็นปกติ, ควิซไม่ซ้ำ  load: ใส่การใช้สกิลปะปนเข้าไปในผู้เล่นจำลอง</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.5 ความเสี่ยงและวิธีรับมือ</h3>
+
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">ความเสี่ยง</th><th class="px-5 py-3.5">วิธีรับมือ</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">VM 2 vCPU เต็มอยู่แล้วที่ 300 คน การอ่านบัฟเพิ่มอีก 1 ครั้งต่อการแตะอาจทำให้ช้าลง</td><td class="px-5 py-3 align-top">ใช้ MGET ครั้งเดียว วัด load test ซ้ำบน VM ถ้ายังช้ากว่าเดิมมากให้เพิ่ม vCPU</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">เสียงไม่ดังบน iOS หรือไม่เล่นเอง</td><td class="px-5 py-3 align-top">เริ่มเสียงตอนผู้ใช้กดปุ่ม, แจ้งเรื่องโหมดเงียบ, ทดสอบมือถือจริงทั้ง iOS และ Android</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">มือถือหลายเครื่องเปิดเพลงพร้อมกันเป็นเสียงรบกวน</td><td class="px-5 py-3 align-top">ปิดเพลงบนมือถือเป็นค่าเริ่มต้น เล่นเพลงหลักที่จอทีวีเท่านั้น</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">สกิลบัฟทำให้ดาเมจไม่สมดุล (บอสตายเร็วหรือไม่ตายเลย)</td><td class="px-5 py-3 align-top">ค่าทั้งหมดอยู่ใน .env ปรับได้ไม่ต้องแก้โค้ด ซ้อมจริงแล้วจูนตัวคูณ ระยะเวลา และ HP บอส</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">ไฟล์เสียงมีปัญหาลิขสิทธิ์</td><td class="px-5 py-3 align-top">ใช้เฉพาะแหล่งที่ใช้ในองค์กรได้ และจดแหล่งที่มาใน LICENSE.md</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">แก้ CHECK ใน DB ที่ใช้ร่วมกับ production</td><td class="px-5 py-3 align-top">migration ทำเป็นขั้นตอนเดียว (ลบ constraint เดิมแล้วเพิ่มใหม่ที่กว้างกว่าเดิม) ไม่กระทบข้อมูลเดิม และรันก่อน deploy โค้ดใหม่</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.6 ลำดับงานและเวลาโดยประมาณ (รวมราว 1 วันทำงาน)</h3>
+
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">ลำดับ</th><th class="px-5 py-3.5">งาน</th><th class="px-5 py-3.5">เวลา</th><th class="px-5 py-3.5">Done เมื่อ</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">1</td><td class="px-5 py-3 align-top">ควิซ 30 ข้อ + เลือกสกิลก่อนชาร์จ + ไม่ซ้ำ + migration DB</td><td class="px-5 py-3 align-top">2–3 ชม.</td><td class="px-5 py-3 align-top">ได้ควิซครบ 4 กลุ่ม เล่นผ่าน API ได้</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">2</td><td class="px-5 py-3 align-top">สกิล Overdrive / Rally ฝั่ง Server + ปุ่มบนมือถือและจอทีวี</td><td class="px-5 py-3 align-top">3–4 ชม.</td><td class="px-5 py-3 align-top">smoke test ผ่านทั้ง 4 สกิล ดาเมจตรงกัน 3 แหล่ง</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">3</td><td class="px-5 py-3 align-top">เสียงประกอบ (ต้องมีไฟล์เสียงที่ถูกลิขสิทธิ์ก่อน)</td><td class="px-5 py-3 align-top">2–3 ชม.</td><td class="px-5 py-3 align-top">มือถือมีเอฟเฟกต์ จอทีวีมีเพลง</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">4</td><td class="px-5 py-3 align-top">load test + ทดสอบมือถือ iOS/Android + deploy</td><td class="px-5 py-3 align-top">1–2 ชม.</td><td class="px-5 py-3 align-top">ไม่มี 5xx, เสียงเล่นได้ทั้ง 2 ระบบ</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
 
