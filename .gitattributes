@@ -1,0 +1,5 @@
+# ใช้ LF ทุกไฟล์ (สคริปต์ .sh ต้องรันบน Ubuntu ได้)
+* text=auto eol=lf
+*.png binary
+*.mind binary
+*.glb binary

@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fmt, fmtTime } from '../api';
+import { useNow, useRaidStatus, type RaidEvent } from '../useRaidStatus';
+
+// จอทีวีกลางออฟฟิศ: /tv?key=TV_DISPLAY_KEY
+export default function Tv() {
+  const key = new URLSearchParams(location.search).get('key') ?? '';
+  const [events, setEvents] = useState<{ id: number; text: string; cls: string }[]>([]);
+  const [lastHit, setLastHit] = useState('');
+  const [shake, setShake] = useState(false);
+  const id = useRef(0);
+  const prevHp = useRef<number | undefined>(undefined);
+
+  const push = useCallback((text: string, cls = '') => {
+    const n = ++id.current;
+    setEvents((e) => [{ id: n, text, cls }, ...e].slice(0, 6));
+  }, []);
+
+  const onEvent = useCallback((e: RaidEvent) => {
+    if (e.type === 'skill') push(`${e.skill === 'ultimate' ? '🔥' : '⚡'} ${e.name} ใช้ ${e.skill.toUpperCase()}  −${fmt(e.damage)}`, e.skill);
+    if (e.type === 'raid_start') { setEvents([]); setLastHit(''); push(`⚔️ ${e.bossName} ปรากฏตัว!`); }
+    if (e.type === 'last_hit') setLastHit(e.name);
+  }, [push]);
+
+  const { snap, connected, clockOffset } = useRaidStatus(`key=${encodeURIComponent(key)}`, onEvent);
+  const now = useNow(200);
+
+  useEffect(() => {
+    if (snap?.hp !== undefined && prevHp.current !== undefined && snap.hp < prevHp.current) {
+      setShake(true);
+      const t = setTimeout(() => setShake(false), 200);
+      prevHp.current = snap.hp;
+      return () => clearTimeout(t);
+    }
+    prevHp.current = snap?.hp;
+  }, [snap?.hp]);
+
+  const status = snap?.status ?? 'idle';
+  const maxHp = snap?.maxHp ?? 1;
+  const hp = snap?.hp ?? maxHp;
+  const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+  const remaining = snap?.endsAt ? snap.endsAt - (now + clockOffset) : 0;
+  const joinUrl = `${location.origin}/play`;
+
+  return (
+    <div className={`tv ${status}`}>
+      {!connected && <div className="tv-offline">กำลังเชื่อมต่อเซิร์ฟเวอร์…</div>}
+
+      {status === 'idle' ? (
+        <div className="tv-idle">
+          <div className="tv-logo">🐉</div>
+          <h1>AR Monster Raid</h1>
+          <p>เตรียมตัวให้พร้อม บอสกำลังจะมา!</p>
+          <p className="tv-join">เข้าเล่นที่ <b>{joinUrl}</b></p>
+        </div>
+      ) : (
+        <>
+          <header className="tv-head">
+            <h1>{snap?.bossName}</h1>
+            <div className={`tv-timer ${status === 'running' && remaining < 30000 ? 'warn' : ''}`}>
+              {status === 'running' ? fmtTime(remaining) : '00:00'}
+            </div>
+          </header>
+
+          <div className={`tv-hp ${shake ? 'shake' : ''}`}>
+            <div className="fill" style={{ width: `${pct}%` }} />
+            <div className="label">{fmt(hp)} / {fmt(maxHp)} HP ({pct.toFixed(1)}%)</div>
+          </div>
+
+          <main className="tv-main">
+            <section className="tv-top">
+              <h2>🏆 Top Damage</h2>
+              <ol>
+                {(snap?.top ?? []).map((t) => (
+                  <li key={t.empId} className={`r${t.rank}`}>
+                    <span className="rank">{t.rank}</span>
+                    <span className="name">{t.name}</span>
+                    <span className="dmg">{fmt(t.damage)}</span>
+                  </li>
+                ))}
+                {!snap?.top?.length && <li className="muted">ยังไม่มีใครโจมตี — มาเป็นคนแรก!</li>}
+              </ol>
+            </section>
+            <section className="tv-side">
+              <div className="tv-stat"><span>ผู้ร่วมรบ</span><b>{fmt(snap?.players ?? 0)}</b><span>คน</span></div>
+              {snap?.rewardText && <div className="tv-reward">🎁 {snap.rewardText}</div>}
+              <div className="tv-events">
+                {events.map((e) => <div key={e.id} className={`ev ${e.cls}`}>{e.text}</div>)}
+              </div>
+              <div className="tv-join small">สแกนป้ายบอสที่โถงกลาง หรือเข้า <b>{joinUrl}</b></div>
+            </section>
+          </main>
+
+          {status !== 'running' && (
+            <div className={`tv-result ${status}`}>
+              <h1>{status === 'victory' ? '🎉 VICTORY! 🎉' : status === 'failed' ? '⏰ หมดเวลา…' : '⏹ หยุดการต่อสู้'}</h1>
+              {status === 'victory' && lastHit && <p>ผู้ปิดฉาก: <b>{lastHit}</b></p>}
+              {status === 'victory' && snap?.rewardText && <p className="reward">ปลดล็อก: {snap.rewardText}</p>}
+              {status === 'failed' && <p>บอสเหลือ {fmt(hp)} HP — รอบหน้าเอาใหม่!</p>}
+              {snap?.top?.[0] && <p>MVP: <b>{snap.top[0].name}</b> ({fmt(snap.top[0].damage)})</p>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

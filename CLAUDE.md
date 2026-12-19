@@ -1,0 +1,144 @@
+# AR Monster Raid: ตีบอสกลางออฟฟิศ
+
+เว็บแอป WebAR ให้พนักงานสแกนป้ายบอสที่โถงกลาง แล้วช่วยกันแตะรัวหรือตอบควิซเพื่อชาร์จสกิล หลอดเลือดบอสบนจอทีวีจะลดลงแบบเรียลไทม์ ถ้าเลือดเหลือ 0 ทันเวลา ทั้งบริษัทได้รับรางวัล
+
+## เอกสารอ้างอิง (Source of truth)
+
+ต้องทำตามเอกสารในโฟลเดอร์ `Dev Design and Scope/` ถ้าโค้ดกับเอกสารไม่ตรงกัน ให้ยึดเอกสารเป็นหลัก
+
+- `Dev Design and Scope/ar_monster_raid_technical_blueprint_ubuntu_nginx_pm2_edition.html`: สถาปัตยกรรม, API, ความปลอดภัย, Nginx, PM2, Backup, สเปก VM
+- `Dev Design and Scope/AR Monster Raid Flowcharts.html`: flow การรุมตีบอส, สถาปัตยกรรม, ขั้นตอน deploy และ backup
+
+## สถาปัตยกรรม (ตาม Blueprint)
+
+`Cloudflare Edge → cloudflared → Nginx 127.0.0.1:8080 → Node.js 5 services (PM2) → PostgreSQL 192.168.100.99:5433 / Redis 127.0.0.1:6379`
+
+> **ตัดสินใจแล้ว (19 ธ.ค. 2026):** production ใช้ PostgreSQL 17.6 ตัวเดิมที่ `192.168.100.99:5433` (เครื่อง Windows) ไม่ติดตั้ง PostgreSQL บน VM ตามที่ Blueprint เขียนไว้ บน VM มีแค่ Redis กับ `postgresql-client-17` (ไว้ใช้ pg_dump)
+> - VM ต้องต่อไปที่ 192.168.100.99:5433 ได้: ต้องเปิด Windows Firewall และเพิ่ม `pg_hba.conf` ให้รับ IP ของ VM
+> - PostgreSQL ไม่ได้อยู่บนเส้นทางที่ทุกการโจมตีต้องผ่าน (HP อยู่ใน Redis ส่วน log ใช้ batch insert ทุก 1 วินาที) ถ้า DB หลุดชั่วคราว เกมยังเล่นต่อได้ และ log จะถูกส่งใหม่ภายหลัง แต่ login/ควิซ/admin จะใช้ไม่ได้ในช่วงนั้น
+> - แอปควรใช้ user `raid_app` ที่สิทธิ์จำกัด (`db/create-app-user.sql`) ส่วน `db-init` / `db:reset-game` ให้รันด้วย `postgres`
+
+| Path | Service | Port | หน้าที่ |
+|---|---|---|---|
+| `/` | React + TS build | – | Nginx เสิร์ฟจาก `/var/www/ar-raid/dist` |
+| `/api/auth/*` | auth-service | 3001 | ล็อกอินด้วยรหัสพนักงาน (SSO ทีหลัง), ออก JWT |
+| `/api/boss/*` | boss-service | 3002 | ข้อมูลบอส, HP, ควิซ, ไฟล์ `.mind` |
+| `/api/attack/*` | attack-service | 3003 (cluster 2x) | รับดาเมจ/สกิล, Nonce, Cooldown, Damage Cap, `DECRBY` HP, `ZSET` Top Damage |
+| `/api/raid-status` | raid-status-service | 3004 | WebSocket ส่ง HP, เวลา, Top Damage ไปจอทีวี (ตัด SSE ออกเพราะไม่มีใครใช้) |
+| `/api/admin/*` | admin-service | 3005 | ตั้งค่าบอส, ควิซ, เริ่ม/หยุด Raid, สรุปผล |
+
+Stack: React + TypeScript (Vite), Three.js/A-Frame + MindAR, Node.js 22 LTS, PostgreSQL, Redis, Nginx, PM2, Cloudflare Tunnel, Ubuntu 24.04 LTS
+
+### กฎสำคัญ (ห้ามละเมิด)
+- ดาเมจคำนวณที่ Server เท่านั้น ห้ามเชื่อค่าที่ Client ส่งมา
+- ทุกการโจมตีต้องมี JWT + Nonce ที่ใช้ได้ครั้งเดียว
+- หัก HP ด้วย Redis `DECRBY` และจัดอันดับด้วย `ZSET` เท่านั้น ส่วน PostgreSQL ใช้เก็บ log อย่างเดียว
+- `attack-service` รัน 2 instance จึงห้ามเก็บ state ไว้ในหน่วยความจำของ process ให้เก็บใน Redis ทั้งหมด
+- ส่งข้อมูลไปจอทีวีผ่าน Redis Pub/Sub
+- ตรวจคำตอบควิซที่ Server ก่อนปลดล็อกสกิล Critical/Ultimate
+- ใช้ Parameterized query ทุกครั้ง, เก็บ secret ใน `.env` (chmod 600), จำกัด CORS ให้ใช้ได้เฉพาะโดเมนบริษัท
+- ต้องเปิดผ่าน HTTPS เท่านั้น ไม่อย่างนั้นกล้องมือถือจะไม่ทำงาน
+
+## โครงสร้างโปรเจกต์ (repo นี้)
+
+```
+services/
+  shared/               # db, redis, jwt, logger, config ที่ทุก service ใช้ร่วมกัน
+  auth-service/         # :3001
+  boss-service/         # :3002
+  attack-service/       # :3003
+  raid-status-service/  # :3004
+  admin-service/        # :3005
+web/                    # React + TS (Vite): /play (มือถือ AR), /tv (จอทีวี), /admin  — แยกจาก workspaces
+  src/ar/BossStage.ts   # MindAR + three.js (โหมด AR และโหมดไม่ใช้กล้อง), บอสสำรองเมื่อไม่มี .glb
+  src/attackClient.ts   # nonce chain + รวมการแตะส่งทุก 400ms
+  public/assets/targets # boss.mind + boss-trigger.png (ตอนนี้เป็นรูปตัวอย่างของ MindAR)
+  public/assets/boss    # วาง boss.glb ที่นี่ (ยังไม่มี → ใช้บอสสำรองที่สร้างจากรูปทรงพื้นฐาน)
+db/                     # schema.sql, seed.sql (บอส + ควิซ ใช้บน prod ได้), seed-dev.sql (พนักงานปลอม 300 คน)
+scripts/                # db-init, dev-all, import-employees (CSV), db-reset-game-data
+infra/
+  nginx/ar-raid         # → /etc/nginx/sites-available/ar-raid
+  ecosystem.config.cjs  # → /opt/ar-raid/
+  cloudflared/config.yml
+  backup-ar-raid.sh     # → /usr/local/bin/ + cron 02:00
+  setup-ubuntu.sh       # ติดตั้ง VM ตาม Blueprint ข้อ 4
+  deploy.sh             # build + tar + ssh ขึ้น VM + pm2 startOrReload
+tests/smoke.js          # ทดสอบ API ครบ flow (26 ข้อ)
+tests/load/raid-load.js # load test N คน + ตรวจดาเมจตรงกัน 3 แหล่ง
+```
+
+## เครื่อง Dev (Windows)
+
+- มี Node 26, npm, git
+- มี PostgreSQL 19 client/server บนเครื่อง (`C:\Program Files\PostgreSQL\19\bin\psql.exe` ยังไม่อยู่ใน PATH) แต่ DB ที่ใช้จริงอยู่ที่ `192.168.100.99:5433` (**PG 17.6 บน Windows**) → pg_dump บน VM ต้องเป็นเวอร์ชัน 17 ขึ้นไป (setup-ubuntu.sh ติดตั้งจาก PGDG ให้)
+- **ไม่มี** Redis และ Docker → ถ้าไม่ได้ตั้งค่า `REDIS_URL` ใน dev ให้ใช้ in-memory adapter แทน (รันแบบ instance เดียวเท่านั้น) ห้ามใช้ adapter นี้ใน production
+- ใช้ Node 22 LTS กับ production (ตาม Blueprint) ห้ามใช้ API ที่มีเฉพาะใน Node 26
+- DB `192.168.100.99:5433` ใช้ร่วมกันทั้ง dev และ production (ค่าทั้งหมดอยู่ใน `.env` ห้าม commit ไฟล์นี้) → ก่อนวันจริงต้องล้างข้อมูลทดสอบ และ**ห้ามรัน load test ใส่ DB นี้ระหว่างที่มีงานจริง**
+- เครื่อง dev มีโปรแกรมอื่นใช้ port 3001 อยู่ → `npm run dev` จึงเลื่อน port ไปเป็น 3101–3105 (`DEV_PORT_OFFSET`) ส่วน production ยังใช้ 3001–3005
+- คำสั่ง (root): `npm run db:init` (schema + seed + พนักงานปลอม + admin), `npm run dev` (5 service ใน process เดียว), `npm run test:smoke`, `npm run test:load -- --players 300 --seconds 60 [--base https://...]`, `npm run db:import-employees -- file.csv`, `npm run db:reset-game -- --yes [--fake-employees]`
+- Web: `cd web && npm install --ignore-scripts` (**ต้องใส่ --ignore-scripts** เพราะ mind-ar ดึง `canvas` ที่เป็น native module และคอมไพล์บน Node 26 ไม่ได้ ฝั่ง browser ไม่ได้ใช้), `npx vite --port 5174` → https://localhost:5174 (port 5173 ถูกโปรเจกต์ AR Treasure Hunt ใช้อยู่) (proxy ไปที่ 3101–3105), `npm run build`
+- ล็อก `three@0.160.1` ไว้ เพราะ mind-ar 1.2.5 ยังเรียก `sRGBEncoding` ซึ่ง three r162+ ตัดออกแล้ว ห้ามอัปเกรด
+- loopback ของเครื่อง dev นี้รับได้ราว 300–400 req/s (Node http เปล่า ๆ ก็ได้เท่านี้) → ตัวเลข latency/throughput จาก load test บนเครื่องนี้ใช้อ้างอิงไม่ได้ ต้องวัดบน VM
+
+## ความปลอดภัยและกฎการเขียนโค้ด (ตรวจแล้ว 19 ธ.ค. 2026)
+- **ห้าม hardcode**: รหัสผ่าน/secret/host/IP/URL ของ API ต้องอยู่ใน `.env` เท่านั้น (`assertConfig()` จะไม่ยอม start ถ้าขาดค่า) ฝั่ง web เรียก `/api/...` แบบ relative ห้ามใส่โดเมน ส่วน tests อ่าน ADMIN_* จาก `.env`
+- **โค้ดเรียบง่าย**: ไม่เพิ่ม endpoint หรือ feature ที่ไม่มีใครเรียกใช้ (ตัด SSE และ DELETE quiz ออกแล้ว) ไม่เพิ่ม library ถ้า Node มีให้อยู่แล้ว
+- **กันข้อมูลรั่ว**: build ไม่มี source map, `.gitignore` กัน `.env*`/`*.csv`/`*.backup`/`*.pem`, deploy ไม่ส่ง `.env` ขึ้นไป, error 5xx ไม่ส่ง stack ให้ client, nginx log แค่ path ไม่เก็บ query string (`?token=`/`?key=`) และไม่เก็บ header, เทียบ TV key ด้วย timingSafeEqual
+- Nginx: CSP + HSTS + X-Frame-Options + nosniff + Permissions-Policy (อนุญาตกล้องเฉพาะ self), rate limit `/api/attack` ต่อผู้ใช้ และ `/api/auth` ต่อ IP (burst 300 รองรับคนทั้งออฟฟิศ login พร้อมกัน) ⚠️ CSP ต้องทดสอบกับโหมด AR บนมือถือจริงก่อน
+- DB: ต่อผ่าน LAN แบบไม่เข้ารหัส ถ้าเปิด SSL ที่ PostgreSQL แล้วให้ตั้ง `DB_SSL=true`
+
+## API โจมตี (สรุป)
+- `POST /api/attack/session` → ได้ nonce มา ทุกคำตอบของ tap/skill จะส่ง nonce ถัดไปมาให้ (เป็น chain ใช้ได้ครั้งเดียว และ 1 คนมีได้ 1 chain)
+- `POST /api/attack/tap {nonce, taps}`: client รวมการแตะไว้แล้วส่งทุก 400ms Server จะรับไม่เกิน `MAX_TAPS_PER_SEC` × เวลาที่ผ่านไปจริง
+- `GET /api/boss/quiz` → `POST /api/boss/quiz/answer` ถ้าตอบถูกจะได้ charge 1 ครั้ง → `POST /api/attack/skill {nonce, skill}`
+- จอทีวี: WS `/api/raid-status/ws?key=TV_DISPLAY_KEY` (หรือ `?token=JWT`) ส่ง snapshot ทุก 250ms เมื่อข้อมูลเปลี่ยน และส่ง event `raid_start` / `skill` / `last_hit` / `raid_end` ทันที
+
+## จุดที่ต่างจาก Blueprint (แก้แล้วใน infra/)
+- Nginx `limit_req_zone $binary_remote_addr` ใช้ไม่ได้ เพราะทุก request มาจาก cloudflared (127.0.0.1) และพนักงานทั้งออฟฟิศอยู่หลัง NAT เดียวกัน จึงเปลี่ยนไปใช้ key เป็น `$http_authorization` (ต่อผู้ใช้) และใช้ `real_ip_header CF-Connecting-IP`
+- `.env` ใช้ไฟล์เดียวที่ `/opt/ar-raid/.env` (chmod 600) แทนการแยกไฟล์ต่อ service
+- ไฟล์ .mind/.glb cache แค่ 1 ชม. (ชื่อไฟล์ไม่มี hash) ส่วน JS/CSS ที่มี hash cache 7 วัน
+- PM2 รันด้วย user `arraid` แทน root, attack-service รัน 2 instance ตาม Blueprint, raid-status ต้องมี instance เดียวเท่านั้น
+- ผู้เล่นล็อกอินด้วยรหัสพนักงานอย่างเดียว (SSO ย้ายไป P8) ส่วน admin ต้องใส่รหัสผ่าน (scrypt) ต้องนำเข้ารายชื่อพนักงานจริงก่อนวันงาน
+- TV ต้องเปิดด้วย `/tv?key=<TV_DISPLAY_KEY>` (production บังคับให้ตั้ง และต้องยาว ≥ 16 ตัวอักษร)
+
+---
+
+## ไทม์ไลน์และ Phase: เป้าหมายเสร็จภายในวันที่ 19 ธ.ค. 2026 (1 วัน)
+
+> แผนเดิมเป็นทีม 3 คน ใช้เวลา 5–6 สัปดาห์ (45–55 man-day) แผนนี้บีบให้เหลือ 1 วัน โดยเขียนโค้ดร่วมกับ AI
+> สิ่งที่ทำไม่ได้ใน 1 วันถูกย้ายไป Phase 8 แล้ว ห้ามแอบตัด scope อื่นนอกจากที่เขียนไว้ตรงนั้น
+
+| Phase | เวลา | งาน | Done เมื่อ |
+|---|---|---|---|
+| **P0 Setup** | 13:00–13:30 | สร้าง monorepo (npm workspaces), `services/shared`, ไฟล์ `.env.example`, `db/schema.sql` (employees, bosses, raids, quizzes, damage_logs), `seed.sql` | `npm install` ผ่าน, schema ครบ |
+| **P1 Core Backend** | 13:30–15:00 | auth-service (รหัสพนักงาน → JWT), boss-service (บอส/HP/ควิซ/.mind), attack-service (Nonce, Cooldown, Damage Cap, ตรวจควิซ, `DECRBY`, `ZSET`, บันทึก log แบบ batch) | ยิง curl ครบ flow login → attack ได้ |
+| **P2 Realtime + Admin API** | 15:00–16:00 | raid-status (WS/SSE + Redis Pub/Sub, ตัวนับเวลา, Victory), admin-service (CRUD บอส/ควิซ, start/stop, สรุปผล) | จอทีวี subscribe แล้ว HP ลดตามการโจมตี |
+| **P3 Mobile WebAR** | 16:00–18:30 | หน้า `/play`: login, MindAR สแกนป้าย, บอส 3D (ใช้โมเดล placeholder), แตะรัว + เอฟเฟกต์, ควิซชาร์จ Critical/Ultimate | เล่นครบ flow บนมือถือผ่าน HTTPS ได้ |
+| **P4 TV + Admin UI** | 18:30–19:30 | `/tv`: หลอดเลือด, เวลา, Top Damage, Victory; `/admin`: ฟอร์มบอส/ควิซ, ปุ่มเริ่ม/หยุด, สรุปผล | เปิดจอทีวีแล้ว Admin สั่งเริ่ม Raid ได้ |
+| **P5 Infra** | 19:30–20:30 | Nginx config (rate limit 10r/s burst 15, WS), `ecosystem.config.cjs`, cloudflared, UFW, `setup-ubuntu.sh`, backup script + cron | `nginx -t` ผ่าน, `pm2 status` ขึ้นครบ 5 ตัว |
+| **P6 Test** | 20:30–22:30 | load test 300 คนพร้อมกัน, ทดสอบกันโกง (bot/nonce ซ้ำ/ดาเมจปลอม), ทดสอบมือถือจริง iOS + Android, แก้บั๊ก | HP ไม่ติดลบ/ไม่ race, bot โดนบล็อก, ไม่มี error 5xx |
+| **P7 Deploy** | 22:30–24:00 | ขึ้น Ubuntu VM จริง, ผูก DNS/Tunnel, ทดสอบ backup + restore, smoke test ผ่าน `raid.<domain>` | เล่นได้ผ่าน URL จริง, backup ถูกสร้าง |
+| **P8 หลังวันนี้** | – | SSO บริษัท, ปั้นโมเดลบอสจริง, ซ้อมหน้างาน (Wi-Fi โถงกลาง), ทดสอบมือถือรุ่นเก่า, ส่ง backup ไป off-site ด้วย rclone | ก่อนวันจัดงานจริง |
+
+### สิ่งที่ต้องมีก่อนเริ่มหรือระหว่างทำ
+- Ubuntu 24.04 VM: ✅ มีแล้ว / สิทธิ์ SSH: ⏳ รอคุย ต้องมีก่อน P7
+- โดเมนบน Cloudflare + token สำหรับสร้าง Tunnel: ⏳ ผู้ใช้กำลังสร้างให้ ต้องมีก่อน P7
+- รูปป้าย Trigger (มีรายละเอียดเยอะ คอนทราสต์สูง) สำหรับใช้คอมไพล์เป็น `.mind`: ⏳ ระหว่างนี้ใช้รูปตัวอย่างไปก่อน ต้องได้รูปจริงก่อน P6
+- คำถามควิซเกี่ยวกับบริษัท (ระหว่างนี้ใช้ seed ตัวอย่างไปก่อน)
+- มือถือ iOS และ Android อย่างละ 1 เครื่องขึ้นไป สำหรับ P6
+
+### ความเสี่ยงที่อาจทำให้ไม่ทันวันนี้
+- MindAR บน iOS Safari ติดปัญหาสิทธิ์เปิดกล้องหรือประสิทธิภาพ → แผนสำรอง: โหมดแตะตีบอสแบบไม่มี AR (ใช้ API เดิม)
+- ยังไม่มี VM/โดเมน → แผนสำรอง: ใช้ Cloudflare Quick Tunnel ชี้มาที่เครื่อง dev เพื่อทดสอบ
+- เครื่อง dev ไม่มี Redis/PostgreSQL → ทดสอบแบบหลาย instance ได้เฉพาะบน VM
+
+### สถานะ (อัปเดตทุกครั้งที่จบแต่ละ Phase)
+- [x] P0 Setup: `npm run db:init` ผ่านแล้วบน DB dev (192.168.100.99:5433, PG 17.6)
+- [x] P1 Core Backend: auth / boss / attack
+- [x] P2 Realtime + Admin API: `npm run dev` + `npm run test:smoke` ผ่าน 26/26
+- [x] P3 Mobile WebAR: ทดสอบด้วย headless Chrome ในโหมดไม่ใช้กล้องผ่านแล้ว (login → ตี → ควิซ → สกิล ไม่มี console error) ⚠️ **โหมด AR ด้วยกล้องจริงยังไม่ได้ทดสอบบนมือถือ**
+- [x] P4 TV + Admin UI: ทดสอบด้วย headless Chrome ผ่าน (TV อัปเดตสด, Admin เริ่ม/หยุด/สรุปผล/CSV)
+- [~] P5 Infra: เขียนไฟล์ครบแล้ว (nginx, ecosystem, cloudflared, setup-ubuntu.sh, deploy.sh, backup) และผ่าน `bash -n` แล้ว แต่ **ยังไม่ได้รัน `nginx -t` / `pm2` บน VM จริง** (รอสิทธิ์ SSH)
+- [~] P6 Test: บน dev ผ่าน smoke 26/26 และ load 150 คน (ดาเมจตรงกันทั้ง 3 แหล่ง, bot ถูกจำกัดที่ ~12 taps/s และติด flag) ยังเหลือ: load 300 คนบน VM, ทดสอบมือถือ iOS/Android จริง
+- [ ] P7 Deploy: รอ SSH + Cloudflare token → เปิด firewall/pg_hba ที่ 192.168.100.99 ให้ VM → สร้าง `raid_app` (`db/create-app-user.sql`) → `sudo bash infra/setup-ubuntu.sh` → วาง .env → `bash infra/deploy.sh user@vm raid.<domain>` → `cloudflared service install <TOKEN>` → `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ทดสอบ backup/restore
+- [ ] P8 หลังวันนี้

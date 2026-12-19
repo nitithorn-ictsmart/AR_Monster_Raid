@@ -1,0 +1,13 @@
+{
+  "name": "@ar-raid/raid-status-service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@ar-raid/shared": "1.0.0",
+    "ws": "^8.18.0"
+  }
+}

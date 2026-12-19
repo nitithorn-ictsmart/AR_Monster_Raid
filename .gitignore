@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.log
+
+# secrets: เก็บไว้ในเครื่อง/บน VM เท่านั้น
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/infra/cloudflared/*.json
+
+# ข้อมูลจริงจาก DB / รายชื่อพนักงาน
+*.backup
+*.csv

@@ -1,0 +1,90 @@
+'use strict';
+// Boss & Quiz Service :3002: ข้อมูลบอส/HP/.mind และควิซชาร์จสกิล (ตรวจคำตอบที่ Server)
+const {
+  createApp, finalize, listen, db, getStore, keys: K, raid: R, requireAuth,
+  intField, HttpError, config,
+} = require('@ar-raid/shared');
+
+const QUIZ_ANSWER_TTL_SEC = 60;
+
+async function currentBossView() {
+  const store = getStore();
+  const raid = await R.getCurrentRaid();
+  if (raid) {
+    const hp = Number(await store.get(K.hp(raid.raidId)));
+    return { ...raid, hp: Math.max(0, hp || 0), active: R.isActive(raid), serverTime: Date.now() };
+  }
+  // ยังไม่เริ่ม raid: ส่งบอสล่าสุดไปให้หน้า AR โหลดโมเดลไว้ก่อน
+  const { rows } = await db.query(
+    `SELECT id, name, description, max_hp, time_limit_sec, model_url, mind_url, reward_text
+       FROM bosses ORDER BY updated_at DESC LIMIT 1`,
+  );
+  const b = rows[0];
+  if (!b) return { status: 'idle', active: false, serverTime: Date.now() };
+  return {
+    status: 'idle', active: false, serverTime: Date.now(),
+    bossId: b.id, name: b.name, description: b.description, maxHp: Number(b.max_hp), hp: Number(b.max_hp),
+    timeLimitSec: b.time_limit_sec, modelUrl: b.model_url, mindUrl: b.mind_url, rewardText: b.reward_text,
+  };
+}
+
+function buildApp() {
+  const app = createApp('boss');
+
+  app.get('/api/boss/current', requireAuth(), async (_req, res) => {
+    res.json(await currentBossView());
+  });
+
+  // ขอควิซ 1 ข้อ (มี cooldown) และไม่ส่งเฉลยไปให้ client
+  app.get('/api/boss/quiz', requireAuth(), async (req, res) => {
+    const raid = await R.getCurrentRaid();
+    if (!R.isActive(raid)) throw new HttpError(409, 'raid_not_active', 'ยังไม่เริ่มการต่อสู้');
+    const store = getStore();
+    const cd = config.game.quizCooldownSec;
+    if (!(await store.set(K.quizCooldown(req.user.id), '1', { nx: true, ex: cd }))) {
+      throw new HttpError(429, 'quiz_cooldown', 'รอสักครู่ก่อนชาร์จสกิลครั้งถัดไป', { retryAfterSec: cd });
+    }
+    const { rows } = await db.query(
+      `SELECT id, question, choices, skill FROM quizzes WHERE is_active ORDER BY random() LIMIT 1`,
+    );
+    if (!rows[0]) throw new HttpError(404, 'no_quiz', 'ยังไม่มีคำถาม');
+    const q = rows[0];
+    await store.set(K.quizPending(req.user.id), `${raid.raidId}:${q.id}`, { ex: QUIZ_ANSWER_TTL_SEC });
+    res.json({ quizId: q.id, question: q.question, choices: q.choices, skill: q.skill, answerWithinSec: QUIZ_ANSWER_TTL_SEC });
+  });
+
+  // ตรวจคำตอบ ถ้าถูกจะปลดล็อกสกิล (charge) ใช้ได้ 1 ครั้งที่ attack-service
+  app.post('/api/boss/quiz/answer', requireAuth(), async (req, res) => {
+    const quizId = intField(req.body?.quizId, 'quizId', { min: 1 });
+    const answerIndex = intField(req.body?.answerIndex, 'answerIndex', { min: 0, max: 5 });
+    const store = getStore();
+    const pending = await store.getDel(K.quizPending(req.user.id));
+    const [raidId, pendingQuiz] = (pending || '').split(':').map(Number);
+    if (!pending || pendingQuiz !== quizId) {
+      throw new HttpError(409, 'quiz_expired', 'คำถามหมดเวลาแล้ว ลองชาร์จใหม่อีกครั้ง');
+    }
+    const raid = await R.getCurrentRaid();
+    if (!R.isActive(raid) || raid.raidId !== raidId) throw new HttpError(409, 'raid_not_active', 'การต่อสู้จบแล้ว');
+
+    const { rows } = await db.query(`SELECT answer_index, skill FROM quizzes WHERE id = $1`, [quizId]);
+    if (!rows[0]) throw new HttpError(404, 'no_quiz', 'ไม่พบคำถาม');
+    const correct = rows[0].answer_index === answerIndex;
+    await db.query(
+      `INSERT INTO quiz_attempts (raid_id, employee_id, quiz_id, is_correct) VALUES ($1, $2, $3, $4)`,
+      [raidId, req.user.id, quizId, correct],
+    );
+    if (correct) {
+      await store.set(K.charge(raidId, req.user.id, rows[0].skill), '1', { ex: config.game.chargeTtlSec });
+    }
+    res.json({ correct, correctIndex: rows[0].answer_index, skill: rows[0].skill, charged: correct, chargeTtlSec: config.game.chargeTtlSec });
+  });
+
+  return finalize(app);
+}
+
+function start(port) {
+  const server = listen(buildApp(), port, 'boss-service');
+  return { server, close: () => new Promise((r) => server.close(r)) };
+}
+
+module.exports = { buildApp, start, currentBossView };
