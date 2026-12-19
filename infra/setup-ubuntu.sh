@@ -1,73 +1,65 @@
 #!/usr/bin/env bash
-# ติดตั้ง Ubuntu 24.04 VM ตาม Blueprint ข้อ 4 (รันครั้งแรกครั้งเดียว ด้วย sudo): sudo bash infra/setup-ubuntu.sh
-# รันซ้ำได้ ไม่ทำลายของเดิม
+# ติดตั้ง VM ตาม Blueprint ข้อ 4 แบบอยู่ร่วมกับระบบอื่นบนเครื่องเดียวกันได้ (ไม่ทำ apt upgrade, ไม่แตะเว็บอื่น)
+# คนรันต้องเป็นผู้ดูแล (ต้องใส่รหัส sudo เอง) รันซ้ำได้:
+#   sudo UFW_ALLOW=22,80,8081 DOMAIN=raid.example.com bash setup-ubuntu.sh
+# ต้องรันจากโฟลเดอร์ที่มี nginx/ar-raid และ backup-ar-raid.sh (deploy.sh --setup อัปโหลดไว้ให้)
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "ต้องรันด้วย sudo"; exit 1; }
+cd "$(dirname "$0")"
 
-APP_USER="${APP_USER:-arraid}"
-LOCAL_PG="${LOCAL_PG:-no}"      # ค่าเริ่มต้น no: ใช้ PostgreSQL ที่อยู่อีกเครื่อง (ติดตั้งแค่ client ไว้ใช้ pg_dump)
-PG_CLIENT_VER="${PG_CLIENT_VER:-17}"
+APP_USER="${APP_USER:-arraid}"               # user ที่รันแอป (ไม่ใช่ root)
+DEPLOY_USER="${DEPLOY_USER:-${SUDO_USER:-}}" # user ที่ใช้ deploy ผ่าน SSH (admin)
+UFW_ALLOW="${UFW_ALLOW:-22}"                 # port ที่เปิดรับจากภายนอก คั่นด้วย , (ใส่ port ของระบบอื่นบนเครื่องด้วย)
+DOMAIN="${DOMAIN:-}"
 
-echo "== 1. อัปเดตระบบ + แพ็กเกจพื้นฐาน"
+echo "== 1. แพ็กเกจ (ไม่ upgrade ทั้งเครื่อง เพื่อไม่กระทบระบบอื่น)"
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
-DEBIAN_FRONTEND=noninteractive apt-get install -y git ufw htop curl unzip ca-certificates gnupg nginx redis-server unattended-upgrades rclone
+DEBIAN_FRONTEND=noninteractive apt-get install -y nginx redis-server ufw curl ca-certificates rclone unattended-upgrades postgresql-client
+# pg_dump ต้องเวอร์ชัน >= DB server (17)
+pg_dump --version
 
-echo "== 2. PostgreSQL"
-install -d /usr/share/postgresql-common/pgdg
-curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release; echo "$VERSION_CODENAME")-pgdg main" \
-  > /etc/apt/sources.list.d/pgdg.list
-apt-get update
-if [[ "$LOCAL_PG" == "yes" ]]; then
-  DEBIAN_FRONTEND=noninteractive apt-get install -y "postgresql-$PG_CLIENT_VER"
-else
-  DEBIAN_FRONTEND=noninteractive apt-get install -y "postgresql-client-$PG_CLIENT_VER"
-fi
+echo "== 2. Node.js 22 + PM2"
+node -v | grep -q '^v22' || { curl -fsSL https://deb.nodesource.com/setup_22.x | bash -; apt-get install -y nodejs; }
+command -v pm2 >/dev/null || npm install -g pm2
 
-echo "== 3. Node.js 22 LTS + PM2"
-if ! command -v node >/dev/null || [[ "$(node -v)" != v22* ]]; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-  apt-get install -y nodejs
-fi
-npm install -g pm2
-
-echo "== 4. Timezone + NTP"
-timedatectl set-timezone Asia/Bangkok
-timedatectl set-ntp true
-
-echo "== 5. Redis: bind localhost เท่านั้น"
+echo "== 3. Redis: รับเฉพาะ localhost"
 sed -i 's/^#\?\s*bind .*/bind 127.0.0.1 -::1/' /etc/redis/redis.conf
 sed -i 's/^#\?\s*supervised .*/supervised systemd/' /etc/redis/redis.conf
-systemctl enable --now redis-server
+systemctl enable redis-server
 systemctl restart redis-server
 
-echo "== 6. ผู้ใช้ระบบ + โฟลเดอร์"
+echo "== 4. user $APP_USER + โฟลเดอร์"
 id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --shell /bin/bash "$APP_USER"
-install -d -o "$APP_USER" -g "$APP_USER" /opt/ar-raid /var/www/ar-raid
+install -d -o "$APP_USER" -g "$APP_USER" -m 750 /opt/ar-raid
+install -d -o "$APP_USER" -g "$APP_USER" -m 755 /var/www/ar-raid
 install -d -o "$APP_USER" -g "$APP_USER" -m 700 /var/backups/ar-raid
 touch /var/log/ar-raid-backup.log && chown "$APP_USER" /var/log/ar-raid-backup.log
 
-echo "== 7. UFW: ปิดทุก inbound ยกเว้น SSH (5432/6379/3001-3005/8080 ไม่เปิดออกนอก)"
+echo "== 5. สิทธิ์ deploy แบบจำกัด: $DEPLOY_USER สั่งงานในนาม $APP_USER ได้โดยไม่ต้องใส่รหัส (ไม่ได้สิทธิ์ root)"
+if [[ -n "$DEPLOY_USER" && "$DEPLOY_USER" != root ]]; then
+  echo "$DEPLOY_USER ALL=($APP_USER) NOPASSWD: ALL" > /etc/sudoers.d/ar-raid-deploy
+  chmod 440 /etc/sudoers.d/ar-raid-deploy
+  visudo -cf /etc/sudoers.d/ar-raid-deploy
+fi
+
+echo "== 6. Nginx site (127.0.0.1:8080 เข้าได้ผ่าน cloudflared เท่านั้น)"
+install -m 644 nginx/ar-raid /etc/nginx/sites-available/ar-raid
+[[ -n "$DOMAIN" ]] && sed -i "s/^\(\s*server_name\) .*/\1 $DOMAIN;/" /etc/nginx/sites-available/ar-raid
+ln -sf /etc/nginx/sites-available/ar-raid /etc/nginx/sites-enabled/ar-raid
+nginx -t
+systemctl reload nginx
+
+echo "== 7. Backup ทุกคืน 02:00"
+install -m 755 backup-ar-raid.sh /usr/local/bin/backup-ar-raid.sh
+echo "0 2 * * * $APP_USER /usr/local/bin/backup-ar-raid.sh >> /var/log/ar-raid-backup.log 2>&1" > /etc/cron.d/ar-raid-backup
+chmod 644 /etc/cron.d/ar-raid-backup
+
+echo "== 8. UFW: ปิด inbound ทุก port ยกเว้น: $UFW_ALLOW"
 ufw default deny incoming
 ufw default allow outgoing
-if [[ -n "${SSH_ALLOW_FROM:-}" ]]; then
-  ufw allow from "$SSH_ALLOW_FROM" to any port 22 proto tcp   # เช่น SSH_ALLOW_FROM=10.8.0.0/24 (VPN)
-else
-  ufw allow 22/tcp
-fi
+for p in ${UFW_ALLOW//,/ }; do ufw allow "$p/tcp"; done
 ufw --force enable
-
-echo "== 8. SSH hardening: ปิด root login และ password login (ต้องตั้ง SSH key ก่อน!)"
-if [[ "${HARDEN_SSH:-no}" == "yes" ]]; then
-  cat > /etc/ssh/sshd_config.d/90-ar-raid.conf <<'EOF'
-PermitRootLogin no
-PasswordAuthentication no
-EOF
-  systemctl reload ssh
-else
-  echo "   ข้าม (ตั้ง SSH key ให้เรียบร้อยแล้วรันซ้ำด้วย HARDEN_SSH=yes)"
-fi
+ufw status
 
 echo "== 9. Security updates อัตโนมัติ"
 dpkg-reconfigure -f noninteractive unattended-upgrades
@@ -80,15 +72,10 @@ if ! command -v cloudflared >/dev/null; then
   apt-get update && apt-get install -y cloudflared
 fi
 
-echo "== 11. PM2 เปิดเองตอนบูต"
-env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER"
-sudo -u "$APP_USER" pm2 install pm2-logrotate || true
+echo "== 11. PM2 ของ $APP_USER เปิดเองตอนบูต (แยกจาก PM2 ของ user อื่น)"
+pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER" >/dev/null
+sudo -u "$APP_USER" -H pm2 install pm2-logrotate >/dev/null || true
 
-cat <<EOF
-
-ติดตั้งเสร็จ ขั้นตอนต่อไป:
-  1) วาง /opt/ar-raid/.env (chmod 600, owner $APP_USER) ตาม .env.example
-  2) จากเครื่อง dev: bash infra/deploy.sh <user>@<vm>
-  3) sudo cloudflared service install <TOKEN>
-  4) ตั้ง cron backup: sudo crontab -u $APP_USER -e  →  0 2 * * * /usr/local/bin/backup-ar-raid.sh >> /var/log/ar-raid-backup.log 2>&1
-EOF
+echo
+echo "ติดตั้งเสร็จ ขั้นต่อไป: สร้าง /opt/ar-raid/.env แล้ว deploy (bash infra/deploy.sh จากเครื่อง dev)"
+echo "เมื่อได้ Cloudflare token: sudo cloudflared service install <TOKEN>"

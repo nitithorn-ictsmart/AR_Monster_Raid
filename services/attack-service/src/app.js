@@ -1,5 +1,5 @@
 'use strict';
-// Attack & Anti-Cheat Service :3003 (PM2 cluster 2x) ห้ามเก็บ state ใน process: ทุกอย่างอยู่ใน Redis
+// Attack & Anti-Cheat Service :3013 (PM2 cluster 2x) ห้ามเก็บ state ใน process: ทุกอย่างอยู่ใน Redis
 //
 // โปรโตคอล:
 //   POST /api/attack/session              → ได้ nonce แรก (ขอใหม่ = chain เก่าใช้ไม่ได้)

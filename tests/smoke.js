@@ -5,8 +5,7 @@ const WebSocket = require('ws');
 require('@ar-raid/shared'); // โหลด .env (ADMIN_CODE / ADMIN_PASSWORD)
 const BASE = process.argv[2] || '';
 const url = (svc, port, path) => (BASE ? BASE + path : `http://127.0.0.1:${port}${path}`);
-const OFF = Number(process.env.DEV_PORT_OFFSET ?? 100); // ตรงกับ scripts/dev-all.js
-const P = { auth: 3001 + OFF, boss: 3002 + OFF, attack: 3003 + OFF, status: 3004 + OFF, admin: 3005 + OFF };
+const P = { auth: 3011, boss: 3012, attack: 3013, status: 3014, admin: 3015 }; // ตรงกับ infra/ecosystem.config.cjs
 
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!cond) fails++; };
@@ -54,7 +53,8 @@ async function main() {
 
   // --- WS จอทีวี
   const events = [];
-  const wsUrl = BASE ? BASE.replace(/^http/, 'ws') + '/api/raid-status/ws' : `ws://127.0.0.1:${P.status}/api/raid-status/ws`;
+  const wsBase = BASE ? BASE.replace(/^http/, 'ws') : `ws://127.0.0.1:${P.status}`;
+  const wsUrl = `${wsBase}/api/raid-status/ws?key=${encodeURIComponent(process.env.TV_DISPLAY_KEY || '')}`;
   const ws = new WebSocket(wsUrl);
   ws.on('message', (m) => events.push(JSON.parse(m)));
   await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });

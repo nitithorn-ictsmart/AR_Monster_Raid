@@ -1,5 +1,5 @@
 'use strict';
-// Realtime Boss Broadcast :3004: ส่ง HP, เวลา, Top Damage ไปจอทีวีและมือถือ
+// Realtime Boss Broadcast :3014: ส่ง HP, เวลา, Top Damage ไปจอทีวีและมือถือ
 //   WS   /api/raid-status/ws?key=TV_DISPLAY_KEY | ?token=JWT   (เบราว์เซอร์ตั้ง header ให้ WebSocket ไม่ได้)
 //   GET  /api/raid-status  + Authorization: Bearer JWT        (snapshot ครั้งเดียว)
 // nginx ปิด access_log ของ path นี้ไว้ เพื่อไม่ให้ key/token ใน query ไปค้างอยู่ใน log

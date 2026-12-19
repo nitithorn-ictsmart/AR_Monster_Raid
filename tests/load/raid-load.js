@@ -1,7 +1,7 @@
 'use strict';
 // Load test: จำลองพนักงาน N คนรุมตีบอสพร้อมกัน
 //   node tests/load/raid-load.js [--players 300] [--seconds 60] [--base https://raid.x.com] [--bots 5]
-// ไม่ใส่ --base = ยิงเข้า dev ports (3101–3105) ตรง ๆ
+// ไม่ใส่ --base = ยิงเข้า service ตรง ๆ (3011–3015)
 // ตรวจ: latency, error, HP ไม่ติดลบ, ดาเมจรวม = HP ที่ลดลง = ยอดใน damage_logs, bot โดนจำกัด
 require('@ar-raid/shared'); // โหลด .env (ADMIN_CODE / ADMIN_PASSWORD)
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (v.startsWith('--') ? [...a, [v.slice(2), arr[i + 1]]] : a), []));
@@ -9,12 +9,11 @@ const PLAYERS = Number(args.players || 300);
 const SECONDS = Number(args.seconds || 60);
 const BOTS = Number(args.bots || 5);
 const BASE = args.base || '';
-const OFF = Number(process.env.DEV_PORT_OFFSET ?? 100);
-const PORT = { auth: 3001, boss: 3002, attack: 3003, 'raid-status': 3004, admin: 3005 };
+const PORT = { auth: 3011, boss: 3012, attack: 3013, 'raid-status': 3014, admin: 3015 }; // ตรงกับ infra/ecosystem.config.cjs
 const url = (path) => {
   if (BASE) return BASE + path;
   const svc = path.split('?')[0].split('/')[2];
-  return `http://127.0.0.1:${PORT[svc] + OFF}${path}`;
+  return `http://127.0.0.1:${PORT[svc]}${path}`;
 };
 
 const lat = [];

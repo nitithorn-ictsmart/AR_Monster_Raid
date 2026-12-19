@@ -16,12 +16,12 @@ const svc = (name, dir, port, extra = {}) => ({
 
 module.exports = {
   apps: [
-    svc('raid-auth-service', 'auth-service', 3001),
-    svc('raid-boss-service', 'boss-service', 3002),
+    svc('raid-auth-service', 'auth-service', 3011),
+    svc('raid-boss-service', 'boss-service', 3012),
     // Cluster mode รับโหลดตอนรุมตีบอสพร้อมกัน (state ทั้งหมดอยู่ใน Redis)
-    svc('raid-attack-service', 'attack-service', 3003, { instances: 2, exec_mode: 'cluster', max_memory_restart: '400M' }),
+    svc('raid-attack-service', 'attack-service', 3013, { instances: 2, exec_mode: 'cluster', max_memory_restart: '400M' }),
     // ต้องมี instance เดียว: เป็นตัวตัดจบ raid เมื่อหมดเวลา และถือ WebSocket ของทุกจอ
-    svc('raid-status-service', 'raid-status-service', 3004),
-    svc('raid-admin-service', 'admin-service', 3005),
+    svc('raid-status-service', 'raid-status-service', 3014),
+    svc('raid-admin-service', 'admin-service', 3015),
   ],
 };

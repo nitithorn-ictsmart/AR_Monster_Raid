@@ -1,32 +1,28 @@
 # /etc/nginx/sites-available/ar-raid
-# ปรับจาก Blueprint ข้อ 6:
+# ปรับจาก Blueprint ข้อ 6 ให้รันบนเครื่องเดียวกับเว็บอื่น (bookshop/todo) ได้:
+#  - ไฟล์นี้ถูก include ในระดับ http → ทุกอย่างที่ประกาศนอก server ใช้ชื่อขึ้นต้น raid_ กันชน
+#  - real_ip / limit_req_status อยู่ใน server ของเราเท่านั้น ไม่กระทบเว็บอื่น
 #  - ทุก request มาจาก cloudflared (127.0.0.1) → ดึง IP จริงจาก CF-Connecting-IP
 #  - rate limit /api/attack ต่อ "ผู้ใช้" (Authorization header) แทนต่อ IP เพราะพนักงานทั้งออฟฟิศอยู่หลัง NAT เดียวกัน
 #  - ไฟล์ .mind/.glb ไม่มี hash ในชื่อไฟล์ → cache สั้นกว่า เพื่อให้เปลี่ยนป้าย/โมเดลได้
 
-set_real_ip_from 127.0.0.1;
-real_ip_header CF-Connecting-IP;
-
 # 10 req/s ต่อผู้ใช้ burst 15 (client ส่งจริง ~2.5 req/s เพราะรวมการแตะทุก 400ms)
-limit_req_zone $http_authorization zone=attack_limit:10m rate=10r/s;
+limit_req_zone $http_authorization zone=raid_attack_limit:10m rate=10r/s;
 # login: จำกัดต่อ IP จริง แต่ burst สูง เพราะทั้งออฟฟิศใช้ IP เดียวกันตอนเริ่มเกม (กันสคริปต์เดารหัสพนักงาน)
-limit_req_zone $binary_remote_addr zone=login_limit:10m rate=20r/s;
-limit_req_status 429;
+limit_req_zone $binary_remote_addr zone=raid_login_limit:10m rate=20r/s;
 
-# log เฉพาะ path (ไม่มี query string) เพื่อไม่ให้ ?token= / ?key= ค้างอยู่ใน log (ไฟล์นี้ถูก include ในระดับ http)
-log_format raid '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent $request_time';
-
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
-}
+# log เฉพาะ path (ไม่มี query string) เพื่อไม่ให้ ?token= / ?key= ค้างอยู่ใน log
+log_format raid_log '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent $request_time';
 
 server {
     listen 127.0.0.1:8080;
     server_name raid.yourcompany.com;
 
     server_tokens off;
-    access_log /var/log/nginx/ar-raid.access.log raid;
+    access_log /var/log/nginx/ar-raid.access.log raid_log;
+    set_real_ip_from 127.0.0.1;
+    real_ip_header CF-Connecting-IP;
+    limit_req_status 429;
     client_max_body_size 64k;
 
     # Security Headers
@@ -43,6 +39,7 @@ server {
 
     location = /index.html {
         add_header Cache-Control "no-cache" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
@@ -74,29 +71,29 @@ server {
 
     # Backend Microservices (Managed by PM2)
     location /api/auth/ {
-        limit_req zone=login_limit burst=300 nodelay;
-        proxy_pass http://127.0.0.1:3001;
+        limit_req zone=raid_login_limit burst=300 nodelay;
+        proxy_pass http://127.0.0.1:3011;
     }
     location /api/boss/ {
-        proxy_pass http://127.0.0.1:3002;
+        proxy_pass http://127.0.0.1:3012;
     }
     location /api/attack/ {
-        limit_req zone=attack_limit burst=15 nodelay;
-        proxy_pass http://127.0.0.1:3003;
+        limit_req zone=raid_attack_limit burst=15 nodelay;
+        proxy_pass http://127.0.0.1:3013;
     }
-    # Realtime Boss Broadcast (WebSocket / SSE)
+    # Realtime Boss Broadcast (WebSocket)
     location /api/raid-status {
-        proxy_pass http://127.0.0.1:3004;
+        proxy_pass http://127.0.0.1:3014;
         # ถ้าประกาศ proxy_set_header ใน location ค่าระดับ server จะไม่ถูกสืบทอด จึงต้องใส่ซ้ำ
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_buffering off;
         proxy_read_timeout 86400s;
     }
     location /api/admin/ {
-        proxy_pass http://127.0.0.1:3005;
+        proxy_pass http://127.0.0.1:3015;
     }
 }

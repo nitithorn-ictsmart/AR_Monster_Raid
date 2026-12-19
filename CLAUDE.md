@@ -13,6 +13,11 @@
 
 `Cloudflare Edge → cloudflared → Nginx 127.0.0.1:8080 → Node.js 5 services (PM2) → PostgreSQL 192.168.100.99:5433 / Redis 127.0.0.1:6379`
 
+> **VM (19 ธ.ค. 2026):** `toshiba-vm` = admin@192.168.100.88 (ใช้ alias ใน ~/.ssh/config), Ubuntu **26.04**, 2 vCPU / 3.3 GB / 30 GB (**ต่ำกว่าสเปก Blueprint** ต้องดูผล load test)
+> - **เครื่องนี้ใช้ร่วมกับระบบอื่น**: PM2 ของ admin รัน `bookshop` (:3000) และ `todo-list` (:3001), Nginx มี site `bookshop`/`todo` ที่ :80 และ :8081, PostgreSQL 18 ของเครื่องอยู่ที่ :5432 → **ห้ามแก้หรือปิดของเหล่านี้**, UFW ต้องเปิด 22 80 8081, ทุกอย่างของ Raid ใน Nginx ที่อยู่นอก server ต้องขึ้นต้นด้วย `raid_`
+> - sudo ต้องใส่รหัส → ผู้ใช้รัน `setup-ubuntu.sh` เอง หลังจากนั้น setup จะให้สิทธิ์ admin สั่งงานในนาม `arraid` ได้โดยไม่ต้องใส่รหัส (ไม่ใช่ root) เพื่อให้ `deploy.sh` ไม่ต้องใช้รหัส sudo
+> - แอปรันด้วย user `arraid` (PM2 แยกต่างหาก) อยู่ที่ /opt/ar-raid และ /var/www/ar-raid
+
 > **ตัดสินใจแล้ว (19 ธ.ค. 2026):** production ใช้ PostgreSQL 17.6 ตัวเดิมที่ `192.168.100.99:5433` (เครื่อง Windows) ไม่ติดตั้ง PostgreSQL บน VM ตามที่ Blueprint เขียนไว้ บน VM มีแค่ Redis กับ `postgresql-client-17` (ไว้ใช้ pg_dump)
 > - VM ต้องต่อไปที่ 192.168.100.99:5433 ได้: ต้องเปิด Windows Firewall และเพิ่ม `pg_hba.conf` ให้รับ IP ของ VM
 > - PostgreSQL ไม่ได้อยู่บนเส้นทางที่ทุกการโจมตีต้องผ่าน (HP อยู่ใน Redis ส่วน log ใช้ batch insert ทุก 1 วินาที) ถ้า DB หลุดชั่วคราว เกมยังเล่นต่อได้ และ log จะถูกส่งใหม่ภายหลัง แต่ login/ควิซ/admin จะใช้ไม่ได้ในช่วงนั้น
@@ -21,11 +26,11 @@
 | Path | Service | Port | หน้าที่ |
 |---|---|---|---|
 | `/` | React + TS build | – | Nginx เสิร์ฟจาก `/var/www/ar-raid/dist` |
-| `/api/auth/*` | auth-service | 3001 | ล็อกอินด้วยรหัสพนักงาน (SSO ทีหลัง), ออก JWT |
-| `/api/boss/*` | boss-service | 3002 | ข้อมูลบอส, HP, ควิซ, ไฟล์ `.mind` |
-| `/api/attack/*` | attack-service | 3003 (cluster 2x) | รับดาเมจ/สกิล, Nonce, Cooldown, Damage Cap, `DECRBY` HP, `ZSET` Top Damage |
-| `/api/raid-status` | raid-status-service | 3004 | WebSocket ส่ง HP, เวลา, Top Damage ไปจอทีวี (ตัด SSE ออกเพราะไม่มีใครใช้) |
-| `/api/admin/*` | admin-service | 3005 | ตั้งค่าบอส, ควิซ, เริ่ม/หยุด Raid, สรุปผล |
+| `/api/auth/*` | auth-service | 3011 | ล็อกอินด้วยรหัสพนักงาน (SSO ทีหลัง), ออก JWT |
+| `/api/boss/*` | boss-service | 3012 | ข้อมูลบอส, HP, ควิซ, ไฟล์ `.mind` |
+| `/api/attack/*` | attack-service | 3013 (cluster 2x) | รับดาเมจ/สกิล, Nonce, Cooldown, Damage Cap, `DECRBY` HP, `ZSET` Top Damage |
+| `/api/raid-status` | raid-status-service | 3014 | WebSocket ส่ง HP, เวลา, Top Damage ไปจอทีวี (ตัด SSE ออกเพราะไม่มีใครใช้) |
+| `/api/admin/*` | admin-service | 3015 | ตั้งค่าบอส, ควิซ, เริ่ม/หยุด Raid, สรุปผล |
 
 Stack: React + TypeScript (Vite), Three.js/A-Frame + MindAR, Node.js 22 LTS, PostgreSQL, Redis, Nginx, PM2, Cloudflare Tunnel, Ubuntu 24.04 LTS
 
@@ -44,11 +49,11 @@ Stack: React + TypeScript (Vite), Three.js/A-Frame + MindAR, Node.js 22 LTS, Pos
 ```
 services/
   shared/               # db, redis, jwt, logger, config ที่ทุก service ใช้ร่วมกัน
-  auth-service/         # :3001
-  boss-service/         # :3002
-  attack-service/       # :3003
-  raid-status-service/  # :3004
-  admin-service/        # :3005
+  auth-service/         # :3011
+  boss-service/         # :3012
+  attack-service/       # :3013
+  raid-status-service/  # :3014
+  admin-service/        # :3015
 web/                    # React + TS (Vite): /play (มือถือ AR), /tv (จอทีวี), /admin  — แยกจาก workspaces
   src/ar/BossStage.ts   # MindAR + three.js (โหมด AR และโหมดไม่ใช้กล้อง), บอสสำรองเมื่อไม่มี .glb
   src/attackClient.ts   # nonce chain + รวมการแตะส่งทุก 400ms
@@ -74,7 +79,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - **ไม่มี** Redis และ Docker → ถ้าไม่ได้ตั้งค่า `REDIS_URL` ใน dev ให้ใช้ in-memory adapter แทน (รันแบบ instance เดียวเท่านั้น) ห้ามใช้ adapter นี้ใน production
 - ใช้ Node 22 LTS กับ production (ตาม Blueprint) ห้ามใช้ API ที่มีเฉพาะใน Node 26
 - DB `192.168.100.99:5433` ใช้ร่วมกันทั้ง dev และ production (ค่าทั้งหมดอยู่ใน `.env` ห้าม commit ไฟล์นี้) → ก่อนวันจริงต้องล้างข้อมูลทดสอบ และ**ห้ามรัน load test ใส่ DB นี้ระหว่างที่มีงานจริง**
-- เครื่อง dev มีโปรแกรมอื่นใช้ port 3001 อยู่ → `npm run dev` จึงเลื่อน port ไปเป็น 3101–3105 (`DEV_PORT_OFFSET`) ส่วน production ยังใช้ 3001–3005
+- Raid ใช้ port **3011–3015** ทั้ง dev และ production (ต่างจาก Blueprint ที่เขียน 3001–3005 เพราะบน VM มี todo-list ใช้ 3001 อยู่)
 - คำสั่ง (root): `npm run db:init` (schema + seed + พนักงานปลอม + admin), `npm run dev` (5 service ใน process เดียว), `npm run test:smoke`, `npm run test:load -- --players 300 --seconds 60 [--base https://...]`, `npm run db:import-employees -- file.csv`, `npm run db:reset-game -- --yes [--fake-employees]`
 - Web: `cd web && npm install --ignore-scripts` (**ต้องใส่ --ignore-scripts** เพราะ mind-ar ดึง `canvas` ที่เป็น native module และคอมไพล์บน Node 26 ไม่ได้ ฝั่ง browser ไม่ได้ใช้), `npx vite --port 5174` → https://localhost:5174 (port 5173 ถูกโปรเจกต์ AR Treasure Hunt ใช้อยู่) (proxy ไปที่ 3101–3105), `npm run build`
 - ล็อก `three@0.160.1` ไว้ เพราะ mind-ar 1.2.5 ยังเรียก `sRGBEncoding` ซึ่ง three r162+ ตัดออกแล้ว ห้ามอัปเกรด
@@ -138,7 +143,8 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - [x] P2 Realtime + Admin API: `npm run dev` + `npm run test:smoke` ผ่าน 26/26
 - [x] P3 Mobile WebAR: ทดสอบด้วย headless Chrome ในโหมดไม่ใช้กล้องผ่านแล้ว (login → ตี → ควิซ → สกิล ไม่มี console error) ⚠️ **โหมด AR ด้วยกล้องจริงยังไม่ได้ทดสอบบนมือถือ**
 - [x] P4 TV + Admin UI: ทดสอบด้วย headless Chrome ผ่าน (TV อัปเดตสด, Admin เริ่ม/หยุด/สรุปผล/CSV)
-- [~] P5 Infra: เขียนไฟล์ครบแล้ว (nginx, ecosystem, cloudflared, setup-ubuntu.sh, deploy.sh, backup) และผ่าน `bash -n` แล้ว แต่ **ยังไม่ได้รัน `nginx -t` / `pm2` บน VM จริง** (รอสิทธิ์ SSH)
-- [~] P6 Test: บน dev ผ่าน smoke 26/26 และ load 150 คน (ดาเมจตรงกันทั้ง 3 แหล่ง, bot ถูกจำกัดที่ ~12 taps/s และติด flag) ยังเหลือ: load 300 คนบน VM, ทดสอบมือถือ iOS/Android จริง
-- [ ] P7 Deploy: รอ SSH + Cloudflare token → เปิด firewall/pg_hba ที่ 192.168.100.99 ให้ VM → สร้าง `raid_app` (`db/create-app-user.sql`) → `sudo bash infra/setup-ubuntu.sh` → วาง .env → `bash infra/deploy.sh user@vm raid.<domain>` → `cloudflared service install <TOKEN>` → `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ทดสอบ backup/restore
+- [x] P5 Infra: รัน setup บน toshiba-vm แล้ว (`nginx -t` ผ่าน, pm2 ของ arraid ขึ้นครบ 5 ตัว, bookshop/todo ยังปกติ, cron backup ติดตั้งแล้ว) ⚠️ Referrer-Policy ใน `location = /index.html` ยังไม่ขึ้น VM (ต้องรัน setup ซ้ำ)
+- [~] P6 Test: smoke ผ่านบน VM (ผ่าน nginx :8080), load 300 คน 60 วินาทีบน VM: ~200–230 req/s, p50 ~0.9s, p95 ~2s, p99 ~4.5–5s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง, bot ถูกจำกัด ~12 taps/s, ไม่มี restart → **CPU 2 vCPU เต็ม** (ตัวยิง load รันบน VM เดียวกันกินไป ~40%) ควรเพิ่มเป็น 4 vCPU ตาม Blueprint หรือยิง load จากเครื่องอื่นเพื่อวัดใหม่ ยังเหลือ: ทดสอบมือถือ iOS/Android จริง
+- **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN` ยังเป็น placeholder `https://raid.example.invalid` → แก้เมื่อได้โดเมน
+- [ ] P7 Deploy: VM ต่อ DB ได้แล้ว → `bash infra/deploy.sh toshiba-vm --setup` (อัปโหลดแล้ว) → ผู้ใช้รัน `ssh -t toshiba-vm sudo UFW_ALLOW=22,80,8081 bash ar-raid-setup/setup-ubuntu.sh` (PowerShell ตัด `"` ข้างในทิ้ง จึงคั่น port ด้วย ,) → สร้าง /opt/ar-raid/.env → `bash infra/deploy.sh toshiba-vm` → `cloudflared service install <TOKEN>` → `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ทดสอบ backup/restore
 - [ ] P8 หลังวันนี้
