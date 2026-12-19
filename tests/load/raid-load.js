@@ -44,9 +44,11 @@ async function call(path, { token, body, method } = {}) {
 
 const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))]?.toFixed(1); };
 
+const RUN = Date.now().toString(36);
+
 async function player(i, deadline, stats, isBot) {
-  const code = `E${String(i + 1).padStart(4, '0')}`;
-  const login = await call('/api/auth/login', { body: { employeeCode: code } });
+  // ผู้เล่นเข้าด้วยชื่อ (ไม่ซ้ำกันทั้งในรอบและข้ามรอบ)
+  const login = await call('/api/auth/join', { body: { name: `Load ${RUN} ${i + 1}`, deviceKey: `load-device-${RUN}-${i + 1}-xxxxxxxx` } });
   if (login.status !== 200) return;
   const token = login.body.token;
   let s = await call('/api/attack/session', { token, body: {} });

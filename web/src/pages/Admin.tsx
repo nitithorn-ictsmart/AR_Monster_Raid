@@ -12,8 +12,7 @@ interface Summary {
   totals: { damage: number; hits: number; players: number };
   quiz: { attempts: number; correct: number };
   cheat: { flags: number; flagged_players: number };
-  departments: { department: string; damage: number; players: number }[];
-  top: { rank: number; code: string; name: string; department: string; damage: number; taps: number; skills: number }[];
+  top: { rank: number; name: string; damage: number; taps: number; skills: number }[];
 }
 
 const STATUS_TH: Record<string, string> = { running: 'กำลังเล่น', paused: 'หยุดชั่วคราว', victory: 'ชนะ', failed: 'หมดเวลา', stopped: 'สิ้นสุด', idle: 'ว่าง' };
@@ -107,7 +106,7 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
   }, [summaryState]);
 
   function exportCsv(s: Summary) {
-    const rows = [['อันดับ', 'รหัส', 'ชื่อ', 'แผนก', 'ดาเมจ', 'จำนวนแตะ', 'สกิล'], ...s.top.map((t) => [t.rank, t.code, t.name, t.department, t.damage, t.taps, t.skills])];
+    const rows = [['อันดับ', 'ชื่อ', 'ดาเมจ', 'จำนวนแตะ', 'สกิล'], ...s.top.map((t) => [t.rank, t.name, t.damage, t.taps, t.skills])];
     const csv = '\uFEFF' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -185,12 +184,10 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
             <div><b>{summary.quiz.correct}/{summary.quiz.attempts}</b><span>ควิซถูก</span></div>
             <div><b>{summary.cheat.flags}</b><span>ธงโกง ({summary.cheat.flagged_players} คน)</span></div>
           </div>
-          <h3>ตามแผนก</h3>
-          <table><tbody>{summary.departments.map((d) => <tr key={d.department ?? '-'}><td>{d.department ?? 'ไม่ระบุแผนก'}</td><td className="num">{fmt(d.damage)}</td><td className="num">{d.players} คน</td></tr>)}</tbody></table>
           <h3>Top 50 <button className="btn link small" onClick={() => exportCsv(summary)}>ดาวน์โหลด CSV</button></h3>
           <table>
-            <thead><tr><th>#</th><th>รหัส</th><th>ชื่อ</th><th>แผนก</th><th>ดาเมจ</th><th>แตะ</th><th>สกิล</th></tr></thead>
-            <tbody>{summary.top.map((t) => <tr key={t.code}><td>{t.rank}</td><td>{t.code}</td><td>{t.name}</td><td>{t.department}</td><td className="num">{fmt(t.damage)}</td><td className="num">{fmt(t.taps)}</td><td className="num">{t.skills}</td></tr>)}</tbody>
+            <thead><tr><th>#</th><th>ชื่อ</th><th>ดาเมจ</th><th>แตะ</th><th>สกิล</th></tr></thead>
+            <tbody>{summary.top.map((t) => <tr key={t.rank}><td>{t.rank}</td><td>{t.name}</td><td className="num">{fmt(t.damage)}</td><td className="num">{fmt(t.taps)}</td><td className="num">{t.skills}</td></tr>)}</tbody>
           </table>
             </>)}
           </section>

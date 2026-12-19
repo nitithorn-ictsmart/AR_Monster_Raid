@@ -49,22 +49,20 @@ const quizRow = (q) => ({
 });
 
 async function raidSummary(raidId) {
-  const [raid, totals, top, quiz, flags, depts] = await Promise.all([
+  const [raid, totals, top, quiz, flags] = await Promise.all([
     db.query(`SELECT r.*, b.name AS boss_name, b.reward_text FROM raids r JOIN bosses b ON b.id = r.boss_id WHERE r.id = $1`, [raidId]),
     db.query(`SELECT COALESCE(SUM(damage),0)::bigint AS damage, COALESCE(SUM(hits),0)::bigint AS hits,
                      COUNT(DISTINCT employee_id)::int AS players FROM damage_logs WHERE raid_id = $1`, [raidId]),
-    db.query(`SELECT e.employee_code, e.display_name, e.department, SUM(d.damage)::bigint AS damage,
+    // ผู้เล่นไม่ได้อยู่ในตาราง employees: ใช้ชื่อที่บันทึกไว้ในแต่ละแถวของ log
+    db.query(`SELECT d.employee_id, MAX(d.player_name) AS player_name, SUM(d.damage)::bigint AS damage,
                      SUM(d.hits) FILTER (WHERE d.kind = 'tap')::bigint AS taps,
                      COUNT(*) FILTER (WHERE d.kind <> 'tap')::int AS skills
-                FROM damage_logs d JOIN employees e ON e.id = d.employee_id
-               WHERE d.raid_id = $1 GROUP BY e.id ORDER BY damage DESC LIMIT 50`, [raidId]),
+                FROM damage_logs d
+               WHERE d.raid_id = $1 GROUP BY d.employee_id ORDER BY damage DESC LIMIT 50`, [raidId]),
     db.query(`SELECT COUNT(*)::int AS attempts, COUNT(*) FILTER (WHERE is_correct)::int AS correct
                 FROM quiz_attempts WHERE raid_id = $1`, [raidId]),
     db.query(`SELECT COUNT(*)::int AS flags, COUNT(DISTINCT employee_id)::int AS flagged_players
                 FROM cheat_flags WHERE raid_id = $1`, [raidId]),
-    db.query(`SELECT e.department, SUM(d.damage)::bigint AS damage, COUNT(DISTINCT e.id)::int AS players
-                FROM damage_logs d JOIN employees e ON e.id = d.employee_id
-               WHERE d.raid_id = $1 GROUP BY e.department ORDER BY damage DESC`, [raidId]),
   ]);
   if (!raid.rows[0]) throw new HttpError(404, 'not_found', 'ไม่พบรอบนี้');
   const r = raid.rows[0];
@@ -77,9 +75,8 @@ async function raidSummary(raidId) {
     totals: { damage: Number(totals.rows[0].damage), hits: Number(totals.rows[0].hits), players: totals.rows[0].players },
     quiz: quiz.rows[0],
     cheat: flags.rows[0],
-    departments: depts.rows.map((d) => ({ ...d, damage: Number(d.damage) })),
     top: top.rows.map((t, i) => ({
-      rank: i + 1, code: t.employee_code, name: t.display_name, department: t.department,
+      rank: i + 1, name: t.player_name || `#${t.employee_id}`,
       damage: Number(t.damage), taps: Number(t.taps || 0), skills: t.skills,
     })),
   };
@@ -226,8 +223,8 @@ function buildApp() {
   app.get('/api/admin/raids/:id/flags', async (req, res) => {
     const id = intField(req.params.id, 'id', { min: 1 });
     const { rows } = await db.query(
-      `SELECT f.id, f.reason, f.meta, f.created_at, e.employee_code, e.display_name
-         FROM cheat_flags f LEFT JOIN employees e ON e.id = f.employee_id
+      `SELECT f.id, f.reason, f.meta, f.created_at, f.employee_id, f.player_name
+         FROM cheat_flags f
         WHERE f.raid_id = $1 ORDER BY f.id DESC LIMIT 500`, [id],
     );
     res.json(rows);

@@ -19,5 +19,8 @@ module.exports = {
   buffTeam: (raidId) => `raid:${raidId}:buff:team`,
   buffSelf: (raidId, empId) => `raid:${raidId}:buff:${empId}`,
   rallyCooldown: (raidId) => `raid:${raidId}:rally-cd`,
+  // ผู้เล่นไม่ได้อยู่ใน PostgreSQL: id มาจากตัวนับ และชื่อถูกจองไว้ใน Redis (ห้ามซ้ำ)
+  playerSeq: 'player:seq',
+  playerName: (nameKey) => `player:name:${nameKey}`, // ค่า = "id:sha256(deviceKey)"
   quizSeen: (raidId, empId) => `raid:${raidId}:quizseen:${empId}`, // SET ของ quiz id ที่คนนี้เจอแล้ว
 };

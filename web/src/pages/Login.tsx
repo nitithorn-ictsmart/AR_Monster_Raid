@@ -2,6 +2,18 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError, session, type Role, type User } from '../api';
 
 const LAST_NAME_KEY = 'raid.lastName'; // จำชื่อล่าสุดไว้เติมในช่องให้ ผู้เล่นยังต้องกดเข้าเองทุกครั้ง
+const DEVICE_KEY = 'raid.deviceKey'; // ค่าสุ่มประจำเบราว์เซอร์: เครื่องเดิมกลับมาใช้ชื่อเดิมได้ เครื่องอื่นใช้ชื่อนี้ไม่ได้
+
+function deviceKey() {
+  let k = localStorage.getItem(DEVICE_KEY);
+  if (!k) {
+    const b = new Uint8Array(24);
+    crypto.getRandomValues(b);
+    k = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(DEVICE_KEY, k);
+  }
+  return k;
+}
 
 export default function Login({ role, onDone }: { role: Role; onDone: (u: User) => void }) {
   return role === 'admin' ? <AdminLogin onDone={onDone} /> : <PlayerJoin onDone={onDone} />;
@@ -18,7 +30,7 @@ function PlayerJoin({ onDone }: { onDone: (u: User) => void }) {
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ token: string; user: User }>('/api/auth/join', { body: { name: name.trim() } });
+      const r = await api<{ token: string; user: User }>('/api/auth/join', { body: { name: name.trim(), deviceKey: deviceKey() } });
       session.set('player', r.token, r.user);
       try { localStorage.setItem(LAST_NAME_KEY, r.user.name); } catch { /* ไม่เป็นไร */ }
       onDone(r.user);
@@ -40,7 +52,7 @@ function PlayerJoin({ onDone }: { onDone: (u: User) => void }) {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="เช่น ต้น ฝ่ายขาย" autoComplete="nickname"
             required minLength={2} maxLength={30} autoFocus />
         </label>
-        <p className="muted small">ชื่อนี้จะขึ้นบนจอทีวีและตารางอันดับ ใช้ชื่อเดิมทุกครั้งเพื่อให้ดาเมจสะสมต่อ (ถ้าชื่อซ้ำกับคนอื่นจะถูกนับรวมกัน)</p>
+        <p className="muted small">ชื่อนี้จะขึ้นบนจอทีวีและตารางอันดับ ห้ามซ้ำกับคนอื่น (เช่น เติมแผนกต่อท้าย) เครื่องนี้กลับมาใช้ชื่อเดิมได้</p>
         {error && <div className="error">{error}</div>}
         <button className="btn primary" disabled={busy}>{busy ? 'กำลังเข้า…' : '⚔️ เข้าเล่น'}</button>
       </form>

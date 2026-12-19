@@ -35,10 +35,10 @@ async function flushLogs() {
   buffer = [];
   try {
     await db.query(
-      `INSERT INTO damage_logs (raid_id, employee_id, kind, hits, damage, created_at)
-       SELECT * FROM unnest($1::int[], $2::int[], $3::varchar[], $4::int[], $5::int[], $6::timestamptz[])`,
+      `INSERT INTO damage_logs (raid_id, employee_id, player_name, kind, hits, damage, created_at)
+       SELECT * FROM unnest($1::int[], $2::int[], $3::varchar[], $4::varchar[], $5::int[], $6::int[], $7::timestamptz[])`,
       [
-        rows.map((r) => r.raidId), rows.map((r) => r.empId), rows.map((r) => r.kind),
+        rows.map((r) => r.raidId), rows.map((r) => r.empId), rows.map((r) => r.name), rows.map((r) => r.kind),
         rows.map((r) => r.hits), rows.map((r) => r.damage), rows.map((r) => r.at),
       ],
     );
@@ -48,13 +48,14 @@ async function flushLogs() {
   }
 }
 
-async function flag(raidId, empId, reason, meta) {
+async function flag(raidId, user, reason, meta) {
+  const empId = user.id;
   // บันทึกเหตุผลเดียวกันไม่เกิน 1 ครั้งต่อ 10 วินาทีต่อคน กัน log ท่วม
   if (!(await getStore().set(K.flagOnce(empId, reason), '1', { nx: true, ex: 10 }))) return;
   log.warn('cheat flag', { raidId, empId, reason, ...meta });
   await db.query(
-    `INSERT INTO cheat_flags (raid_id, employee_id, reason, meta) VALUES ($1, $2, $3, $4)`,
-    [raidId, empId, reason, meta ? JSON.stringify(meta) : null],
+    `INSERT INTO cheat_flags (raid_id, employee_id, player_name, reason, meta) VALUES ($1, $2, $3, $4, $5)`,
+    [raidId, empId, user.name, reason, meta ? JSON.stringify(meta) : null],
   ).catch((err) => log.error('insert cheat_flag failed', { err: err.message }));
 }
 
@@ -77,7 +78,7 @@ async function consumeNonce(raid, user, nonce) {
   if (typeof nonce !== 'string' || nonce.length > 64) throw new HttpError(400, 'invalid_input', 'nonce ไม่ถูกต้อง');
   const expected = await getStore().getDel(K.nonce(raid.raidId, user.id));
   if (!expected || expected !== nonce) {
-    await flag(raid.raidId, user.id, 'bad_nonce', { hadNonce: !!expected });
+    await flag(raid.raidId, user, 'bad_nonce', { hadNonce: !!expected });
     throw new HttpError(409, 'bad_nonce', 'เซสชันโจมตีไม่ถูกต้อง กรุณาเริ่มใหม่', { resync: true });
   }
 }
@@ -86,7 +87,7 @@ async function hit(raid, user, kind, hits, damage) {
   const store = getStore();
   const { hp, applied } = await store.applyDamage(K.hp(raid.raidId), K.top(raid.raidId), damage, String(user.id));
   if (hp < 0) throw new HttpError(409, 'raid_not_active', 'ไม่พบการต่อสู้');
-  if (applied > 0) buffer.push({ raidId: raid.raidId, empId: user.id, kind, hits, damage: applied, at: new Date() });
+  if (applied > 0) buffer.push({ raidId: raid.raidId, empId: user.id, name: user.name, kind, hits, damage: applied, at: new Date() });
   if (hp === 0 && applied > 0) {
     // คำขอที่ทำให้ HP เหลือ 0 มีได้แค่คำขอเดียว (atomic) คนนั้นคือผู้ปิดเกม
     await store.publish(K.CHANNEL, { type: 'last_hit', raidId: raid.raidId, empId: user.id, name: user.name });
@@ -128,7 +129,7 @@ function buildApp() {
     const accepted = Math.min(taps, humanMax, G.maxTapsPerRequest);
     await store.set(lastKey, String(now), { ex: 3600 });
     if (taps > humanMax + 3 || taps > G.maxTapsPerRequest) {
-      await flag(raid.raidId, req.user.id, 'tap_rate_exceeded', { taps, humanMax, elapsed });
+      await flag(raid.raidId, req.user, 'tap_rate_exceeded', { taps, humanMax, elapsed });
     }
 
     // ตัวคูณจากบัฟ (ทีม + ส่วนตัว) อ่านครั้งเดียวด้วย MGET ตัวคูณคำนวณที่ Server เท่านั้น
@@ -169,7 +170,7 @@ function buildApp() {
     const charged = await store.getDel(K.charge(raid.raidId, req.user.id, skill));
     if (!charged) {
       if (skill === 'rally') await store.del(K.rallyCooldown(raid.raidId)); // ไม่ได้ใช้จริง ปล่อย cooldown คืน
-      await flag(raid.raidId, req.user.id, 'skill_without_charge', { skill });
+      await flag(raid.raidId, req.user, 'skill_without_charge', { skill });
       await retry(403, 'no_charge', 'ยังไม่ได้ชาร์จสกิลนี้ ตอบควิซให้ถูกก่อน');
     }
 
@@ -189,7 +190,7 @@ function buildApp() {
     const until = Date.now() + sec * 1000;
     const key = skill === 'rally' ? K.buffTeam(raid.raidId) : K.buffSelf(raid.raidId, req.user.id);
     await store.set(key, `${bonus}:${until}`, { ex: sec });
-    buffer.push({ raidId: raid.raidId, empId: req.user.id, kind: skill, hits: 1, damage: 0, at: new Date() }); // นับจำนวนครั้งที่ใช้
+    buffer.push({ raidId: raid.raidId, empId: req.user.id, name: req.user.name, kind: skill, hits: 1, damage: 0, at: new Date() }); // นับจำนวนครั้งที่ใช้
     await store.publish(K.CHANNEL, {
       type: 'skill', raidId: raid.raidId, empId: req.user.id, name: req.user.name, skill, damage: 0,
       mult: bonus + 1, until, ...(skill === 'rally' ? { cooldownUntil } : {}),

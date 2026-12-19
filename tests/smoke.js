@@ -30,13 +30,18 @@ async function main() {
   r = await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: adminCode, password: adminPass } });
   ok(r.status === 200, 'admin login');
   const admin = r.body.token;
-  r = await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: 'e0001' } });
-  ok(r.status === 200 && r.body.user.code === 'E0001', 'player login (ไม่สนตัวพิมพ์เล็ก/ใหญ่)');
+  // ผู้เล่นเข้าด้วยชื่อ (ไม่อยู่ใน DB) ชื่อของรอบทดสอบนี้ไม่ซ้ำกับรอบก่อน
+  const run = Date.now().toString(36);
+  const dev = (n) => `smoke-device-${run}-${n}`.padEnd(20, 'x');
+  const join = async (name, device) => (await call('auth', '/api/auth/join', { method: 'POST', body: { name, deviceKey: device } }));
+  r = await join(`Smoke P1 ${run}`, dev(1));
+  ok(r.status === 200 && r.body.user.role === 'player' && r.body.user.id >= 1000000, 'ผู้เล่นเข้าด้วยชื่อ');
   const p1 = r.body.token;
-  r = await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: 'E0002' } });
+  const p1Id = r.body.user.id;
+  r = await join(`Smoke P2 ${run}`, dev(2));
   const p2 = r.body.token;
-  r = await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: 'NOPE999' } });
-  ok(r.status === 401, 'รหัสพนักงานผิดเข้าไม่ได้');
+  r = await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: 'E0001' } });
+  ok(r.status === 401, 'ผู้เล่นล็อกอินด้วยรหัสพนักงานไม่ได้แล้ว (เฉพาะ admin)');
   r = await call('admin', '/api/admin/bosses', { token: p1 });
   ok(r.status === 403, 'player เข้า admin ไม่ได้');
 
@@ -80,22 +85,19 @@ async function main() {
   ok(r.status === 200 && r.body.accepted <= 12, `bot ส่ง 999 taps → รับแค่ ${r.body.accepted}`);
   nonce = r.body.nonce;
 
-  // --- ผู้เล่นเข้าด้วยชื่อ (ชื่อเดิม = คนเดิม)
-  const nm = `Smoke ${Date.now() % 100000}`;
-  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: nm } });
-  ok(r.status === 200 && r.body.token && r.body.user.name === nm && r.body.user.role === 'player', 'เข้าเล่นด้วยชื่อ');
-  const joinedId = r.body.user?.id;
-  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: `  ${nm.toUpperCase()}  ` } });
-  ok(r.status === 200 && r.body.user.id === joinedId && r.body.user.name === nm, 'ชื่อเดิม (ตัวพิมพ์/ช่องว่างต่างกัน) = คนเดิม');
-  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: 'a' } });
+  // --- ชื่อผู้เล่นห้ามซ้ำ (เครื่องเดิมกลับมาใช้ชื่อเดิมได้)
+  r = await join(`  smoke p1 ${run.toUpperCase()}  `, dev(9));
+  ok(r.status === 409 && r.body.error === 'name_taken', 'ชื่อซ้ำกับคนอื่น (ไม่สนตัวพิมพ์/ช่องว่าง) เข้าไม่ได้');
+  r = await join(`Smoke P1 ${run}`, dev(1));
+  ok(r.status === 200 && r.body.user.id === p1Id, 'เครื่องเดิมกลับมาใช้ชื่อเดิมได้ (id เดิม)');
+  r = await join('a', dev(3));
   ok(r.status === 400, 'ชื่อสั้นเกินไปไม่ได้');
-  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: '<script>' } });
+  r = await join('<script>', dev(3));
   ok(r.status === 400, 'ชื่อมีสัญลักษณ์แปลกไม่ได้');
-  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: 'ต้น ฝ่ายขาย' } });
+  r = await join(`ต้น ฝ่ายขาย ${run}`, dev(3));
   ok(r.status === 200, 'ชื่อภาษาไทยได้');
-  const pj = r.body.token;
-  r = await call('attack', '/api/attack/session', { method: 'POST', token: pj });
-  ok(r.status === 200 && r.body.nonce, 'ผู้เล่นที่เข้าด้วยชื่อตีบอสได้');
+  r = await call('auth', '/api/auth/join', { method: 'POST', body: { name: `NoDevice ${run}` } });
+  ok(r.status === 400, 'ต้องมี deviceKey');
 
   // --- หยุดชั่วคราว / ดำเนินการต่อ (HP และเวลาที่เหลือต้องไม่เปลี่ยนระหว่างหยุด)
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -134,7 +136,7 @@ async function main() {
   for (const sk of ['critical', 'ultimate', 'overdrive', 'rally']) {
     ok(quizzes.filter((x) => x.skill === sk && x.isActive).length >= 6, `ควิซสกิล ${sk} มีอย่างน้อย 6 ข้อ`);
   }
-  const login = async (code) => (await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: code } })).body.token;
+  const login = async (n) => (await join(`Smoke P${n} ${run}`, dev(n))).body.token;
   const charge = async (token, skill) => {
     const q = await call('boss', `/api/boss/quiz?skill=${skill}`, { token });
     if (q.status !== 200 || q.body.skill !== skill) return { q };
@@ -155,7 +157,7 @@ async function main() {
   nonce = r.body.nonce;
 
   // --- สกิลบัฟ: Overdrive (ส่วนตัว x3) → Rally (ทีม x2) ซ้อนกันแบบบวกโบนัส = x4
-  const [p3, p4, p5] = [await login('E0003'), await login('E0004'), await login('E0005')];
+  const [p3, p4, p5] = [await login(3), await login(4), await login(5)];
   const [s3, s4, s5] = await Promise.all([p3, p4, p5].map((t) => call('attack', '/api/attack/session', { method: 'POST', token: t })));
   let n3 = s3.body.nonce; let n4 = s4.body.nonce; let n5 = s5.body.nonce;
   c = await charge(p3, 'overdrive');

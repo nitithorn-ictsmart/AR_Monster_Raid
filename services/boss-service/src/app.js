@@ -89,8 +89,8 @@ function buildApp() {
     if (!rows[0]) throw new HttpError(404, 'no_quiz', 'ไม่พบคำถาม');
     const correct = rows[0].answer_index === answerIndex;
     await db.query(
-      `INSERT INTO quiz_attempts (raid_id, employee_id, quiz_id, is_correct) VALUES ($1, $2, $3, $4)`,
-      [raidId, req.user.id, quizId, correct],
+      `INSERT INTO quiz_attempts (raid_id, employee_id, player_name, quiz_id, is_correct) VALUES ($1, $2, $3, $4, $5)`,
+      [raidId, req.user.id, req.user.name, quizId, correct],
     );
     if (correct) {
       await store.set(K.charge(raidId, req.user.id, rows[0].skill), '1', { ex: config.game.chargeTtlSec });

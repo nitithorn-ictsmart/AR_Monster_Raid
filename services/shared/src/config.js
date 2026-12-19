@@ -48,6 +48,7 @@ const config = {
     nonceTtlSec: int(env.NONCE_TTL_SEC, 120),
     quizCooldownSec: int(env.QUIZ_COOLDOWN_SEC, 15),
     chargeTtlSec: int(env.CHARGE_TTL_SEC, 120),
+    playerNameTtlSec: int(env.PLAYER_NAME_TTL_HOURS, 24) * 3600, // จองชื่อผู้เล่นไว้นานเท่านี้หลังเข้าเล่นครั้งล่าสุด
     broadcastMs: int(env.BROADCAST_MS, 250),
   },
 };
