@@ -43,7 +43,20 @@ if [[ -n "$DEPLOY_USER" && "$DEPLOY_USER" != root ]]; then
 fi
 
 echo "== 6. Nginx site (127.0.0.1:8080 เข้าได้ผ่าน cloudflared เท่านั้น)"
-install -m 644 nginx/ar-raid /etc/nginx/sites-available/ar-raid
+SITE=/etc/nginx/sites-available/ar-raid
+# เก็บค่าที่ allow-tunnel-host.sh เคยเพิ่มไว้ (LAN listen + set_real_ip_from) ก่อนเขียนทับ แล้วใส่กลับหลังติดตั้ง
+KEEP_LISTEN=""; KEEP_REALIP=""
+if [[ -f "$SITE" ]]; then
+  KEEP_LISTEN=$(grep -oE 'listen [0-9.]+:8080;' "$SITE" | grep -v '127.0.0.1' | sort -u || true)
+  KEEP_REALIP=$(grep -oE 'set_real_ip_from [0-9.]+;' "$SITE" | grep -v '127.0.0.1' | sort -u || true)
+fi
+install -m 644 nginx/ar-raid "$SITE"
+while read -r l; do
+  [[ -n "$l" ]] && sed -i "s/^\(\s*\)listen 127.0.0.1:8080;/&\n\1$l/" "$SITE"
+done <<< "$KEEP_LISTEN" || true
+while read -r l; do
+  [[ -n "$l" ]] && sed -i "s/^\(\s*\)set_real_ip_from 127.0.0.1;/&\n\1$l/" "$SITE"
+done <<< "$KEEP_REALIP" || true
 [[ -n "$DOMAIN" ]] && sed -i "s/^\(\s*server_name\) .*/\1 $DOMAIN;/" /etc/nginx/sites-available/ar-raid
 ln -sf /etc/nginx/sites-available/ar-raid /etc/nginx/sites-enabled/ar-raid
 nginx -t
