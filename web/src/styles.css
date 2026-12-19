@@ -194,3 +194,8 @@ hr { border: 0; border-top: 1px solid #ffffff15; margin: 1em 0; }
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 4vh 1em; background: #000a; overflow-y: auto; }
 .modal > .card { position: relative; width: min(960px, 100%); }
 .modal-close { position: absolute; top: .5em; right: .75em; font-size: 1.3em; }
+.tv-qr { display: block; width: 16vh; height: 16vh; border-radius: 1vh; flex-shrink: 0; }
+.tv-qr.big { width: 34vh; height: 34vh; margin: 2vh auto; border-radius: 2vh; }
+.tv-joinbox { display: flex; align-items: center; gap: 1.5vw; margin-top: auto; }
+.tv-joinbox .tv-qr { width: 22vh; height: 22vh; }
+.tv-joinbox .tv-join { font-size: 2.6vh; line-height: 1.4; }

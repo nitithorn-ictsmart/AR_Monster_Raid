@@ -1103,6 +1103,7 @@ POST /api/attack/tap
                     <li>โหมด camera บอสลอยกลางจอ ไม่ยึดกับพื้นหรือป้าย หันมือถือแล้วบอสตามไปด้วย แต่เล่นได้ทุกที่และไม่ต้องรอจับป้าย</li>
                     <li>ยังมี "เล่นแบบไม่ใช้กล้อง" และลิงก์เล็ก "มีป้ายบอส? สแกนป้ายแบบ AR" (MindAR เดิม เผื่อทำป้ายจริงทีหลัง) ถ้าไม่อนุญาตกล้องจะขึ้นข้อความให้อนุญาตหรือเลือกเล่นแบบไม่ใช้กล้อง</li>
                     <li>ไม่ต้องแก้ CSP / Permissions-Policy (อนุญาตกล้องเฉพาะ self อยู่แล้ว) และไม่ต้องแก้ฝั่ง Server</li>
+                    <li>จอทีวีแสดง <strong>QR code</strong> ไปที่ <code class="font-mono text-xs">/play</code> (หน้ารอเป็น QR ใหญ่กลางจอ ระหว่างต่อสู้อยู่มุมขวาล่าง) สร้างจาก <code class="font-mono text-xs">location.origin</code> จึงไม่ฝังโดเมนในโค้ด วาดเป็น SVG ด้วย <code class="font-mono text-xs">qrcode-generator</code> (MIT, ไม่มี dependency)</li>
                 </ul>
             </section>
 

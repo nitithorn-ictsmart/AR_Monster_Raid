@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Qr from '../Qr';
 import { fmt, fmtTime } from '../api';
 import { useNow, useRaidStatus, type RaidEvent } from '../useRaidStatus';
 import { SKILL_ICON } from '../skills';
@@ -77,7 +78,8 @@ export default function Tv() {
           <div className="tv-logo">🐉</div>
           <h1>AR Monster Raid</h1>
           <p>เตรียมตัวให้พร้อม บอสกำลังจะมา!</p>
-          <p className="tv-join">เข้าเล่นที่ <b>{joinUrl}</b></p>
+          <Qr text={joinUrl} className="tv-qr big" />
+          <p className="tv-join">สแกน QR หรือเข้า <b>{joinUrl}</b> แล้วพิมพ์ชื่อเข้าเล่น</p>
         </div>
       ) : (
         <>
@@ -117,7 +119,10 @@ export default function Tv() {
               <div className="tv-events">
                 {events.map((e) => <div key={e.id} className={`ev ${e.cls}`}>{e.text}</div>)}
               </div>
-              <div className="tv-join small">สแกนป้ายบอสที่โถงกลาง หรือเข้า <b>{joinUrl}</b></div>
+              <div className="tv-joinbox">
+                <Qr text={joinUrl} className="tv-qr" />
+                <div className="tv-join small">ร่วมสู้! สแกน QR หรือเข้า <b>{joinUrl}</b> แล้วพิมพ์ชื่อ</div>
+              </div>
             </section>
           </main>
 
