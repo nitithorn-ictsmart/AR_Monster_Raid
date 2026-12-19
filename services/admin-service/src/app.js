@@ -158,8 +158,11 @@ function buildApp() {
     const bossId = intField(req.body?.bossId, 'bossId', { min: 1 });
     const store = getStore();
     const existing = await R.getCurrentRaid();
+    if (existing && existing.status === 'paused') {
+      throw new HttpError(409, 'raid_paused', 'มี Raid ที่หยุดชั่วคราวอยู่ ต้องดำเนินการต่อหรือสิ้นสุดก่อน');
+    }
     if (existing && existing.status === 'running') {
-      if (R.isActive(existing)) throw new HttpError(409, 'raid_running', 'มี Raid กำลังเล่นอยู่ ต้องหยุดก่อน');
+      if (R.isActive(existing)) throw new HttpError(409, 'raid_running', 'มี Raid กำลังเล่นอยู่ ต้องสิ้นสุดก่อน');
       await R.endRaid(existing.raidId, 'failed'); // หมดเวลาแล้วแต่ยังไม่ถูกปิด
     }
     const { rows: bosses } = await db.query(`SELECT * FROM bosses WHERE id = $1`, [bossId]);
@@ -191,9 +194,26 @@ function buildApp() {
     res.status(201).json(raid);
   });
 
+  // หยุดชั่วคราว (เก็บเวลาที่เหลือ) → /resume ดำเนินการต่อ | /stop = สิ้นสุดรอบนี้ (บันทึกเป็น 'stopped') แล้วเริ่มรอบใหม่ด้วย /start
+  app.post('/api/admin/raid/pause', async (req, res) => {
+    const raid = await R.getCurrentRaid();
+    if (!raid || !R.isActive(raid)) throw new HttpError(409, 'raid_not_active', 'ไม่มี Raid ที่กำลังเล่น');
+    if (!(await R.pauseRaid(raid.raidId))) throw new HttpError(409, 'raid_not_active', 'ไม่มี Raid ที่กำลังเล่น');
+    log.info('raid pause requested', { raidId: raid.raidId, by: req.user.code });
+    res.json({ ok: true, raidId: raid.raidId });
+  });
+
+  app.post('/api/admin/raid/resume', async (req, res) => {
+    const raid = await R.getCurrentRaid();
+    if (!raid || raid.status !== 'paused') throw new HttpError(409, 'raid_not_paused', 'ไม่มี Raid ที่หยุดชั่วคราว');
+    if (!(await R.resumeRaid(raid.raidId))) throw new HttpError(409, 'raid_not_paused', 'ไม่มี Raid ที่หยุดชั่วคราว');
+    log.info('raid resume requested', { raidId: raid.raidId, by: req.user.code });
+    res.json({ ok: true, raidId: raid.raidId });
+  });
+
   app.post('/api/admin/raid/stop', async (req, res) => {
     const raid = await R.getCurrentRaid();
-    if (!raid || raid.status !== 'running') throw new HttpError(409, 'raid_not_active', 'ไม่มี Raid ที่กำลังเล่น');
+    if (!raid || (raid.status !== 'running' && raid.status !== 'paused')) throw new HttpError(409, 'raid_not_active', 'ไม่มี Raid ที่กำลังเล่น');
     await R.endRaid(raid.raidId, 'stopped');
     log.info('raid stopped', { raidId: raid.raidId, by: req.user.code });
     res.json({ ok: true, raidId: raid.raidId });

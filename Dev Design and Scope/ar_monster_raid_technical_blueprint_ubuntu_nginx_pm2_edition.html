@@ -314,7 +314,7 @@
                                             <div class="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">/api/admin/*</div>
                                             <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">Backoffice Service (PM2)</div>
                                             <div class="font-mono text-[11px] text-slate-500">Node.js :3005</div>
-                                            <div class="text-[10px] text-slate-400 mt-0.5">ตั้งค่าบอส, ควิซ, เริ่ม/หยุด, สรุปผล</div>
+                                            <div class="text-[10px] text-slate-400 mt-0.5">ตั้งค่าบอส, ควิซ, เริ่ม/หยุดชั่วคราว/สิ้นสุด, สรุปผล</div>
                                         </div>
                                     </div>
                                 </div>
@@ -474,7 +474,7 @@
                             </div>
                             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 sm:col-span-2">
                                 <div class="font-mono font-semibold text-ubuntu-600 dark:text-orange-400 text-xs">/api/admin (Port 3005)</div>
-                                <div class="text-slate-700 dark:text-slate-300 mt-1 text-xs">ระบบหลังบ้านสำหรับ HR/Admin ตั้งค่าบอส, เพิ่มคำถามควิซ, สั่งเริ่ม/หยุด Raid และสรุปผลแจกรางวัล</div>
+                                <div class="text-slate-700 dark:text-slate-300 mt-1 text-xs">ระบบหลังบ้านสำหรับ HR/Admin ตั้งค่าบอส, เพิ่มคำถามควิซ, สั่งเริ่ม/หยุดชั่วคราว/ดำเนินการต่อ/สิ้นสุด Raid และสรุปผลแจกรางวัล</div>
                             </div>
                         </div>
                     </article>
@@ -1053,6 +1053,29 @@ POST /api/attack/tap
                         </table>
                     </div>
                 </div>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mt-8 mb-3">5.7 ควบคุม Raid: หยุดชั่วคราว / ดำเนินการต่อ / สิ้นสุด</h3>
+                <p class="text-slate-600 dark:text-slate-300 mb-4 leading-relaxed">หน้า <code class="font-mono text-xs">/admin</code> แยกการหยุดเป็น 2 แบบ: <strong>หยุดชั่วคราว</strong> เพื่อพักแล้วกลับมาเล่นต่อในรอบเดิม กับ <strong>สิ้นสุด</strong> เพื่อปิดรอบนี้ถาวรแล้วเริ่มรอบใหม่ (HP รีเซ็ตเต็ม)</p>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm mb-6 page-break-inside-avoid">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold border-b border-slate-200 dark:border-slate-700">
+                                <tr><th class="px-5 py-3.5">ปุ่ม / API</th><th class="px-5 py-3.5">ผล</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">⏸ หยุดชั่วคราว<br><code class="font-mono text-xs">POST /api/admin/raid/pause</code></td><td class="px-5 py-3 align-top">สถานะเป็น <code class="font-mono text-xs">paused</code> เก็บเวลาที่เหลือ (<code class="font-mono text-xs">remainingMs</code>) ไว้ ระหว่างนี้ <code class="font-mono text-xs">/api/attack/*</code> และควิซตอบ 409 <code class="font-mono text-xs">raid_not_active</code> (status=paused) เวลาไม่เดิน HP คะแนน และ charge ที่ชาร์จไว้ยังอยู่ จอทีวีและมือถือขึ้นหน้า "หยุดชั่วคราว"</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">⏵ ดำเนินการต่อ<br><code class="font-mono text-xs">POST /api/admin/raid/resume</code></td><td class="px-5 py-3 align-top">ตั้ง <code class="font-mono text-xs">endsAt = ตอนนี้ + remainingMs</code> กลับเป็น running มือถือที่เปิดอยู่จะเปิด session ใหม่เองและเล่นต่อได้ทันที ไม่ต้องล็อกอินใหม่</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">⏹ สิ้นสุด<br><code class="font-mono text-xs">POST /api/admin/raid/stop</code></td><td class="px-5 py-3 align-top">จบรอบนี้ (ทั้งจาก running และ paused) บันทึกเป็น <code class="font-mono text-xs">stopped</code> แล้วเริ่มรอบใหม่ด้วยปุ่ม "เริ่ม Raid" ซึ่งสร้าง raid ใหม่ HP เต็ม</td></tr>
+                                <tr><td class="px-5 py-3 align-top font-semibold text-slate-900 dark:text-white">▶ เริ่ม Raid<br><code class="font-mono text-xs">POST /api/admin/raid/start</code></td><td class="px-5 py-3 align-top">เริ่มไม่ได้ขณะมี raid ค้างอยู่ (running → 409 <code class="font-mono text-xs">raid_running</code>, paused → 409 <code class="font-mono text-xs">raid_paused</code>) ต้องสิ้นสุดก่อน</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <ul class="list-disc pl-6 space-y-1.5 text-slate-600 dark:text-slate-300 mb-6">
+                    <li>สถานะ <code class="font-mono text-xs">paused</code> อยู่ใน Redis (<code class="font-mono text-xs">raid:current</code>) เท่านั้น ใน PostgreSQL ตาราง <code class="font-mono text-xs">raids</code> ยังเป็น <code class="font-mono text-xs">running</code> เพื่อให้มีรอบที่ยังไม่จบได้แค่รอบเดียว (ไม่ต้องแก้ schema) ตอน resume จะอัปเดต <code class="font-mono text-xs">ends_at</code></li>
+                    <li>Pub/Sub มี event <code class="font-mono text-xs">raid_pause</code> / <code class="font-mono text-xs">raid_resume</code> และ snapshot มี <code class="font-mono text-xs">status: paused</code> + <code class="font-mono text-xs">remainingMs</code></li>
+                    <li>บัฟ Overdrive/Rally และ cooldown Rally เป็น TTL ใน Redis จึงยังนับเวลาต่อระหว่างที่หยุด (บัฟที่เหลือไม่กี่วินาทีอาจหมดไประหว่างพัก)</li>
+                    <li>ถ้าหยุดชั่วคราวไว้นาน nonce ของผู้เล่นจะหมดอายุ ไคลเอนต์เปิด session ใหม่ให้เอง</li>
+                </ul>
             </section>
 
             <!-- Footer -->

@@ -80,6 +80,32 @@ async function main() {
   ok(r.status === 200 && r.body.accepted <= 12, `bot ส่ง 999 taps → รับแค่ ${r.body.accepted}`);
   nonce = r.body.nonce;
 
+  // --- หยุดชั่วคราว / ดำเนินการต่อ (HP และเวลาที่เหลือต้องไม่เปลี่ยนระหว่างหยุด)
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  const lastSnap = () => events.filter((e) => e.type === 'snapshot').at(-1);
+  r = await call('admin', '/api/admin/raid/resume', { method: 'POST', token: admin });
+  ok(r.status === 409, 'ดำเนินการต่อไม่ได้ถ้ายังไม่ได้หยุด');
+  r = await call('admin', '/api/admin/raid/pause', { method: 'POST', token: admin });
+  ok(r.status === 200, 'หยุดชั่วคราว');
+  await sleep(900);
+  const pausedSnap = lastSnap();
+  ok(pausedSnap?.status === 'paused' && pausedSnap.remainingMs > 0, `snapshot status=paused, เหลือ ${pausedSnap?.remainingMs} ms`);
+  r = await call('attack', '/api/attack/tap', { method: 'POST', token: p1, body: { nonce, taps: 3 } });
+  ok(r.status === 409 && r.body.error === 'raid_not_active' && r.body.status === 'paused', 'ตีไม่ได้ระหว่างหยุดชั่วคราว');
+  r = await call('admin', '/api/admin/raid/start', { method: 'POST', token: admin, body: { bossId } });
+  ok(r.status === 409 && r.body.error === 'raid_paused', 'เริ่มรอบใหม่ไม่ได้ระหว่างหยุดชั่วคราว');
+  await sleep(1200);
+  ok(lastSnap()?.remainingMs === pausedSnap.remainingMs && lastSnap()?.hp === pausedSnap.hp, 'ระหว่างหยุด เวลาที่เหลือและ HP ไม่เปลี่ยน');
+  r = await call('admin', '/api/admin/raid/resume', { method: 'POST', token: admin });
+  ok(r.status === 200, 'ดำเนินการต่อ');
+  await sleep(700);
+  const resumed = lastSnap();
+  ok(resumed?.status === 'running' && Math.abs((resumed.endsAt - Date.now()) - pausedSnap.remainingMs) < 3000, 'หลังดำเนินการต่อ เวลานับต่อจากที่เหลือ');
+  ok(events.some((e) => e.type === 'raid_pause') && events.some((e) => e.type === 'raid_resume'), 'TV ได้ event pause/resume');
+  r = await call('attack', '/api/attack/session', { method: 'POST', token: p1 });
+  ok(r.status === 200, 'หลังดำเนินการต่อ เปิด session ใหม่ได้');
+  nonce = r.body.nonce;
+
   // --- skill ต้องชาร์จก่อน
   r = await call('attack', '/api/attack/skill', { method: 'POST', token: p1, body: { nonce, skill: 'ultimate' } });
   ok(r.status === 403 && r.body.error === 'no_charge', 'ใช้สกิลโดยไม่ชาร์จไม่ได้');
@@ -177,6 +203,21 @@ async function main() {
   ok(r.status === 200 && r.body.raid.status === 'victory' && r.body.totals.damage === 3000,
     `สรุปผล: ${r.body.raid?.status}, ดาเมจรวม ${r.body.totals?.damage}, ${r.body.totals?.players} คน, flags ${r.body.cheat?.flags}`);
   ok(r.body.cheat.flags >= 2, 'บันทึก cheat flag (bot + skill ไม่ชาร์จ + nonce ซ้ำ)');
+
+  // --- สิ้นสุดขณะหยุดชั่วคราว แล้วเริ่มรอบใหม่ได้ (HP รีเซ็ต)
+  r = await call('admin', '/api/admin/raid/start', { method: 'POST', token: admin, body: { bossId } });
+  ok(r.status === 201, 'เริ่มรอบใหม่หลังจบ');
+  const raid2 = r.body.raidId;
+  await call('admin', '/api/admin/raid/pause', { method: 'POST', token: admin });
+  r = await call('admin', '/api/admin/raid/stop', { method: 'POST', token: admin });
+  ok(r.status === 200, 'สิ้นสุดได้ขณะหยุดชั่วคราว');
+  r = await call('admin', `/api/admin/raids/${raid2}/summary`, { token: admin });
+  ok(r.body.raid?.status === 'stopped', `รอบที่สิ้นสุดบันทึกเป็น stopped (${r.body.raid?.status})`);
+  r = await call('admin', '/api/admin/raid/resume', { method: 'POST', token: admin });
+  ok(r.status === 409, 'ดำเนินการต่อรอบที่สิ้นสุดแล้วไม่ได้');
+  r = await call('admin', '/api/admin/raid/start', { method: 'POST', token: admin, body: { bossId } });
+  ok(r.status === 201 && r.body.raidId !== raid2, 'เริ่มรอบใหม่ได้ HP เต็มอีกครั้ง');
+  await call('admin', '/api/admin/raid/stop', { method: 'POST', token: admin });
 
   console.log(fails ? `\n${fails} รายการไม่ผ่าน` : '\nผ่านทั้งหมด');
   process.exit(fails ? 1 : 0);

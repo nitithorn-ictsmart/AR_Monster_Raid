@@ -51,6 +51,7 @@ async function buildSnapshot() {
     hp: Math.max(0, Number(hpRaw) || 0),
     startedAt: raid.startedAt,
     endsAt: raid.endsAt,
+    remainingMs: raid.status === 'paused' ? raid.remainingMs : undefined, // ตอนหยุดชั่วคราว endsAt เก่าใช้ไม่ได้
     players,
     rallyUntil: rallyUntil(rallyRaw), // บัฟทีมที่กำลังทำงาน (ให้คนที่เข้าทีหลังเห็นด้วย)
     top: top.map((t, i) => ({ rank: i + 1, empId: Number(t.member), name: names[i] || `#${t.member}`, damage: t.score })),

@@ -4,7 +4,7 @@ import type { Skill } from './skills';
 export interface TopEntry { rank: number; empId: number; name: string; damage: number }
 export interface Snapshot {
   type: 'snapshot';
-  status: 'idle' | 'running' | 'victory' | 'failed' | 'stopped';
+  status: 'idle' | 'running' | 'paused' | 'victory' | 'failed' | 'stopped';
   raidId?: number;
   bossName?: string;
   rewardText?: string;
@@ -12,6 +12,7 @@ export interface Snapshot {
   hp?: number;
   startedAt?: number;
   endsAt?: number;
+  remainingMs?: number; // มีเฉพาะตอนหยุดชั่วคราว
   players?: number;
   rallyUntil?: number; // บัฟทีมที่กำลังทำงาน (เวลาของ Server)
   top?: TopEntry[];
@@ -19,6 +20,8 @@ export interface Snapshot {
 }
 export type RaidEvent =
   | { type: 'raid_start'; raidId: number; bossName: string }
+  | { type: 'raid_pause'; raidId: number; remainingMs: number }
+  | { type: 'raid_resume'; raidId: number; endsAt: number }
   | { type: 'raid_end'; raidId: number; status: Snapshot['status']; hp: number }
   | { type: 'skill'; raidId: number; empId: number; name: string; skill: Skill; damage: number; mult?: number; until?: number; cooldownUntil?: number }
   | { type: 'last_hit'; raidId: number; empId: number; name: string };

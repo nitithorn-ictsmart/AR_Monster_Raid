@@ -16,7 +16,7 @@ interface Summary {
   top: { rank: number; code: string; name: string; department: string; damage: number; taps: number; skills: number }[];
 }
 
-const STATUS_TH: Record<string, string> = { running: 'กำลังเล่น', victory: 'ชนะ', failed: 'หมดเวลา', stopped: 'หยุด', idle: 'ว่าง' };
+const STATUS_TH: Record<string, string> = { running: 'กำลังเล่น', paused: 'หยุดชั่วคราว', victory: 'ชนะ', failed: 'หมดเวลา', stopped: 'สิ้นสุด', idle: 'ว่าง' };
 
 export default function Admin() {
   const [user, setUser] = useState<User | null>(() => session.get('admin')?.user ?? null);
@@ -79,9 +79,13 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
   useEffect(() => { void refresh(); }, [refresh, snap?.status]);
 
   const running = snap?.status === 'running';
+  const paused = snap?.status === 'paused';
+  const live = running || paused; // มี Raid ค้างอยู่ ต้องสิ้นสุดก่อนจึงเริ่มรอบใหม่ได้
   const start = () => run(async () => { await api('/api/admin/raid/start', { body: { bossId }, as: 'admin' }); await refresh(); });
+  const pause = () => run(async () => { await api('/api/admin/raid/pause', { method: 'POST', as: 'admin' }); await refresh(); });
+  const resume = () => run(async () => { await api('/api/admin/raid/resume', { method: 'POST', as: 'admin' }); await refresh(); });
   const stop = () => {
-    if (!confirm('หยุด Raid ตอนนี้? ผลจะถูกบันทึกเป็น "หยุด"')) return;
+    if (!confirm('สิ้นสุด Raid นี้เลย? ผลจะถูกบันทึกเป็น "สิ้นสุด" เล่นต่อไม่ได้ และต้องเริ่มรอบใหม่')) return;
     void run(async () => { await api('/api/admin/raid/stop', { method: 'POST', as: 'admin' }); await refresh(); });
   };
   const openSummary = (id: number) => run(async () => setSummary(await api<Summary>(`/api/admin/raids/${id}/summary`, { as: 'admin' })));
@@ -104,18 +108,21 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
           <>
             <p><b>{snap.bossName}</b> — <span className={`badge ${snap.status}`}>{STATUS_TH[snap.status]}</span></p>
             <div className="hpbar"><div className="fill" style={{ width: `${((snap.hp ?? 0) / (snap.maxHp || 1)) * 100}%` }} /><span>{fmt(snap.hp ?? 0)} / {fmt(snap.maxHp ?? 0)}</span></div>
-            <p>เวลาเหลือ {running ? fmtTime(remaining) : '—'} · ผู้เล่น {fmt(snap.players ?? 0)} คน</p>
+            <p>เวลาเหลือ {running ? fmtTime(remaining) : paused ? fmtTime(snap.remainingMs ?? 0) : '—'} · ผู้เล่น {fmt(snap.players ?? 0)} คน</p>
           </>
         ) : <p className="muted">ยังไม่มี Raid</p>}
         <hr />
         <label>เลือกบอส
-          <select value={bossId} onChange={(e) => setBossId(Number(e.target.value))} disabled={running}>
+          <select value={bossId} onChange={(e) => setBossId(Number(e.target.value))} disabled={live}>
             {bosses.map((b) => <option key={b.id} value={b.id}>{b.name} — {fmt(b.maxHp)} HP / {Math.round(b.timeLimitSec / 60)} นาที</option>)}
           </select>
         </label>
         <div className="row">
-          <button className="btn primary" disabled={busy || running || !bossId} onClick={start}>▶ เริ่ม Raid</button>
-          <button className="btn danger" disabled={busy || !running} onClick={stop}>⏹ หยุด</button>
+          <button className="btn primary" disabled={busy || live || !bossId} onClick={start}>▶ เริ่ม Raid</button>
+          {paused
+            ? <button className="btn primary" disabled={busy} onClick={resume}>⏵ ดำเนินการต่อ</button>
+            : <button className="btn" disabled={busy || !running} onClick={pause}>⏸ หยุดชั่วคราว</button>}
+          <button className="btn danger" disabled={busy || !live} onClick={stop}>⏹ สิ้นสุด</button>
         </div>
         {error && <div className="error">{error}</div>}
       </section>

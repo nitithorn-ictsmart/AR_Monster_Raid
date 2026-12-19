@@ -30,7 +30,7 @@
 | `/api/boss/*` | boss-service | 3012 | ข้อมูลบอส, HP, ควิซ, ไฟล์ `.mind` |
 | `/api/attack/*` | attack-service | 3013 (cluster 2x) | รับดาเมจ/สกิล, Nonce, Cooldown, Damage Cap, `DECRBY` HP, `ZSET` Top Damage |
 | `/api/raid-status` | raid-status-service | 3014 | WebSocket ส่ง HP, เวลา, Top Damage ไปจอทีวี (ตัด SSE ออกเพราะไม่มีใครใช้) |
-| `/api/admin/*` | admin-service | 3015 | ตั้งค่าบอส, ควิซ, เริ่ม/หยุด Raid, สรุปผล |
+| `/api/admin/*` | admin-service | 3015 | ตั้งค่าบอส, ควิซ, เริ่ม/หยุดชั่วคราว/ดำเนินการต่อ/สิ้นสุด Raid, สรุปผล |
 
 Stack: React + TypeScript (Vite), Three.js/A-Frame + MindAR, Node.js 22 LTS, PostgreSQL, Redis, Nginx, PM2, Cloudflare Tunnel, Ubuntu 24.04 LTS
 
@@ -98,6 +98,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - `POST /api/attack/session` → ได้ nonce มา ทุกคำตอบของ tap/skill จะส่ง nonce ถัดไปมาให้ (เป็น chain ใช้ได้ครั้งเดียว และ 1 คนมีได้ 1 chain)
 - `POST /api/attack/tap {nonce, taps}`: client รวมการแตะไว้แล้วส่งทุก `TAP_SEND_EVERY_MS` (ค่าเริ่มต้น 1000ms Server ส่งค่านี้มากับ `/session`) Server จะรับไม่เกิน `MAX_TAPS_PER_SEC` × เวลาที่ผ่านไปจริง
 - `GET /api/boss/quiz` → `POST /api/boss/quiz/answer` ถ้าตอบถูกจะได้ charge 1 ครั้ง → `POST /api/attack/skill {nonce, skill}`
+- ควบคุม Raid (admin): `POST /api/admin/raid/start` → `/pause` (หยุดชั่วคราว: สถานะ `paused` ใน Redis เก็บ `remainingMs` เวลาไม่เดิน HP/คะแนนอยู่ครบ, ตีและตอบควิซไม่ได้ → 409 `raid_not_active` status=paused) → `/resume` (เล่นต่อจากเวลาที่เหลือ) | `/stop` = **สิ้นสุด** (ทั้งจาก running และ paused, บันทึก `stopped`) แล้ว `/start` รอบใหม่ HP เต็ม ระหว่าง running/paused เริ่มรอบใหม่ไม่ได้ (409 `raid_running` / `raid_paused`) ใน PostgreSQL ยังเป็น `running` ตอน paused (ไม่ต้องแก้ schema) บัฟ/cooldown เป็น TTL ใน Redis จึงนับต่อระหว่างหยุด
 - จอทีวี: WS `/api/raid-status/ws?key=TV_DISPLAY_KEY` (หรือ `?token=JWT`) ส่ง snapshot ทุก 250ms เมื่อข้อมูลเปลี่ยน และส่ง event `raid_start` / `skill` / `last_hit` / `raid_end` ทันที
 
 ## ส่วนเพิ่ม v1.1: เสียงประกอบ, ควิซ 30 ข้อ, สกิล 4 แบบ (**ทำแล้วและขึ้น production ทั้งหมด** เหลือทดสอบเสียงบนมือถือจริง)

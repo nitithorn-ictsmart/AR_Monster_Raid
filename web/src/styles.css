@@ -189,3 +189,5 @@ hr { border: 0; border-top: 1px solid #ffffff15; margin: 1em 0; }
 @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } }
 @keyframes fadeIn { from { opacity: 0; } }
 @keyframes bob { 50% { transform: translateY(-2vh); } }
+.badge.paused { background: #a37700; }
+.tv-result.paused h1 { color: #ffcc33; }

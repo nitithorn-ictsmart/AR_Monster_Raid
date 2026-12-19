@@ -68,7 +68,7 @@ export class AttackClient {
         this.busy = true;
         this.lastSend = Date.now();
         try { await this.openSession(); this.needSession = false; } catch (e) {
-          if (e instanceof ApiError && e.code === 'raid_not_active') { this.stop(); this.cb.onEnded('ended'); }
+          if (e instanceof ApiError && e.code === 'raid_not_active' && e.body.status !== 'paused') { this.stop(); this.cb.onEnded('ended'); }
         } finally { this.busy = false; }
       }
       return;
@@ -105,6 +105,12 @@ export class AttackClient {
 
   private async recover(err: unknown) {
     const e = err instanceof ApiError ? err : new ApiError(0, 'unknown', 'เกิดข้อผิดพลาด');
+    if (e.code === 'raid_not_active' && e.body.status === 'paused') {
+      // ผู้ดูแลหยุดชั่วคราว: ทิ้งแตะที่ค้างไว้ แล้วรอเปิด session ใหม่เมื่อดำเนินการต่อ (pump ลองใหม่ทุก 2 วินาที)
+      this.pendingTaps = 0;
+      this.needSession = true;
+      return;
+    }
     if (e.code === 'raid_not_active') { this.stop(); this.cb.onEnded(String(e.body.status || 'ended')); return; }
     if ((e.code === 'no_charge' || e.code === 'rally_cooldown') && typeof e.body.nonce === 'string') {
       this.nonce = e.body.nonce;
@@ -118,7 +124,7 @@ export class AttackClient {
     await new Promise((r) => setTimeout(r, e.status === 429 ? 1000 : 600));
     if (this.stopped) return;
     try { await this.openSession(); } catch (e2) {
-      if (e2 instanceof ApiError && e2.code === 'raid_not_active') { this.stop(); this.cb.onEnded('ended'); }
+      if (e2 instanceof ApiError && e2.code === 'raid_not_active' && e2.body.status !== 'paused') { this.stop(); this.cb.onEnded('ended'); }
       else this.needSession = true;
     }
   }

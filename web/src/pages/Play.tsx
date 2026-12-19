@@ -99,6 +99,10 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       } else if (e.skill === 'overdrive' && e.empId === user.id && e.until) {
         setBuffs((b) => ({ ...b, overdrive: { until: e.until!, mult: e.mult ?? 0 } }));
       }
+    } else if (e.type === 'raid_pause' || e.type === 'raid_resume') {
+      void loadBoss(); // อัปเดต active (คนที่ยังอยู่ lobby จะกดเริ่มได้เมื่อดำเนินการต่อ)
+      if (e.type === 'raid_pause') audio.music(null);
+      else showToast('▶ ดำเนินการต่อ! กลับมาสู้กันต่อ');
     } else if (e.type === 'last_hit') {
       setFeed((f) => [`🏆 ${e.name} ปิดฉากบอส!`, ...f].slice(0, 3));
     } else if (e.type === 'raid_end') {
@@ -224,8 +228,9 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
   const maxHp = boss?.maxHp ?? snap?.maxHp ?? 1;
   const curHp = hp ?? maxHp;
   const pct = Math.max(0, Math.min(100, (curHp / maxHp) * 100));
+  const paused = snap?.status === 'paused';
   const endsAt = snap?.endsAt ?? boss?.endsAt;
-  const remaining = endsAt ? endsAt - (now + clockOffset) : 0;
+  const remaining = paused ? (snap?.remainingMs ?? 0) : endsAt ? endsAt - (now + clockOffset) : 0;
   const myRank = snap?.top?.find((t) => t.empId === user.id)?.rank;
   const quizCd = Math.max(0, quizCooldownUntil - now);
   const serverNow = now + clockOffset;
@@ -238,7 +243,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       <div className="hud">
         <div className="hud-top">
           <span className="boss-name">{boss?.name ?? '—'}</span>
-          <span className={`timer ${remaining < 30000 ? 'warn' : ''}`}>{boss?.active || snap?.status === 'running' ? fmtTime(remaining) : ''}</span>
+          <span className={`timer ${remaining < 30000 ? 'warn' : ''}`}>{boss?.active || snap?.status === 'running' || paused ? fmtTime(remaining) : ''}</span>
         </div>
         <div className="hpbar"><div className="fill" style={{ width: `${pct}%` }} /><span>{fmt(curHp)} / {fmt(maxHp)}</span></div>
         <div className="hud-sub">
@@ -288,7 +293,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       )}
 
       {/* Lobby */}
-      {(phase === 'lobby' || phase === 'starting') && !endStatus && (
+      {(phase === 'lobby' || phase === 'starting') && !endStatus && !paused && (
         <div className="overlay">
           <div className="card">
             <div className="logo">🐉</div>
@@ -317,11 +322,23 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
         </div>
       )}
 
+      {/* หยุดชั่วคราว (ผู้ดูแลกด) ไม่ใช่จบเกม: เวลาหยุดนับ และกลับมาเล่นต่อได้เอง */}
+      {paused && !endStatus && (
+        <div className="overlay">
+          <div className="card">
+            <div className="logo">⏸</div>
+            <h2>หยุดการต่อสู้ชั่วคราว</h2>
+            <p className="muted">เวลาและเลือดบอสยังเก็บไว้ รอผู้ดูแลกดดำเนินการต่อ หน้านี้จะกลับมาเล่นเองอัตโนมัติ</p>
+            <p>เวลาที่เหลือ <b>{fmtTime(remaining)}</b></p>
+          </div>
+        </div>
+      )}
+
       {/* จบเกม */}
       {endStatus && (
         <div className="overlay">
           <div className={`card end ${endStatus}`}>
-            <h1>{endStatus === 'victory' ? '🎉 Victory!' : endStatus === 'failed' ? '⏰ หมดเวลา' : '⏹ หยุดการต่อสู้'}</h1>
+            <h1>{endStatus === 'victory' ? '🎉 Victory!' : endStatus === 'failed' ? '⏰ หมดเวลา' : '⏹ สิ้นสุดการต่อสู้'}</h1>
             {endStatus === 'victory' && boss?.rewardText && <p>ปลดล็อกรางวัล: <b>{boss.rewardText}</b></p>}
             <p>ดาเมจของคุณ <b>{fmt(myDamage)}</b>{myRank ? ` (อันดับ ${myRank})` : ''}</p>
             <p className="muted">รอรอบถัดไปได้เลย</p>

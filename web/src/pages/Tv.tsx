@@ -33,6 +33,7 @@ export default function Tv() {
     }
     if (e.type === 'raid_start') { setEvents([]); setLastHit(''); push(`⚔️ ${e.bossName} ปรากฏตัว!`); }
     if (e.type === 'last_hit') setLastHit(e.name);
+    if (e.type === 'raid_resume') push('▶ ดำเนินการต่อ! สู้ต่อเลย');
     if (e.type === 'raid_end') audio.play(e.status === 'victory' ? 'victory' : 'fail');
   }, [push]);
 
@@ -53,7 +54,8 @@ export default function Tv() {
   const maxHp = snap?.maxHp ?? 1;
   const hp = snap?.hp ?? maxHp;
   const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
-  const remaining = snap?.endsAt ? snap.endsAt - (now + clockOffset) : 0;
+  const paused = status === 'paused';
+  const remaining = paused ? (snap?.remainingMs ?? 0) : snap?.endsAt ? snap.endsAt - (now + clockOffset) : 0;
   const joinUrl = `${location.origin}/play`;
   const rallyLeft = snap?.rallyUntil ? snap.rallyUntil - (now + clockOffset) : 0;
   // เพลงช่วงท้าย: บอสเหลือ ≤ 30% หรือเหลือเวลา ≤ 60 วินาที
@@ -82,7 +84,7 @@ export default function Tv() {
           <header className="tv-head">
             <h1>{snap?.bossName}</h1>
             <div className={`tv-timer ${status === 'running' && remaining < 30000 ? 'warn' : ''}`}>
-              {status === 'running' ? fmtTime(remaining) : '00:00'}
+              {status === 'running' || paused ? fmtTime(remaining) : '00:00'}
             </div>
           </header>
 
@@ -119,9 +121,16 @@ export default function Tv() {
             </section>
           </main>
 
-          {status !== 'running' && (
+          {paused && (
+            <div className="tv-result paused">
+              <h1>⏸ หยุดชั่วคราว</h1>
+              <p>เวลาที่เหลือ <b>{fmtTime(remaining)}</b> · บอสเหลือ {fmt(hp)} HP</p>
+              <p>รอผู้ดูแลดำเนินการต่อ</p>
+            </div>
+          )}
+          {status !== 'running' && !paused && (
             <div className={`tv-result ${status}`}>
-              <h1>{status === 'victory' ? '🎉 VICTORY! 🎉' : status === 'failed' ? '⏰ หมดเวลา…' : '⏹ หยุดการต่อสู้'}</h1>
+              <h1>{status === 'victory' ? '🎉 VICTORY! 🎉' : status === 'failed' ? '⏰ หมดเวลา…' : '⏹ สิ้นสุดการต่อสู้'}</h1>
               {status === 'victory' && lastHit && <p>ผู้ปิดฉาก: <b>{lastHit}</b></p>}
               {status === 'victory' && snap?.rewardText && <p className="reward">ปลดล็อก: {snap.rewardText}</p>}
               {status === 'failed' && <p>บอสเหลือ {fmt(hp)} HP — รอบหน้าเอาใหม่!</p>}
