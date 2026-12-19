@@ -88,7 +88,23 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
     if (!confirm('สิ้นสุด Raid นี้เลย? ผลจะถูกบันทึกเป็น "สิ้นสุด" เล่นต่อไม่ได้ และต้องเริ่มรอบใหม่')) return;
     void run(async () => { await api('/api/admin/raid/stop', { method: 'POST', as: 'admin' }); await refresh(); });
   };
-  const openSummary = (id: number) => run(async () => setSummary(await api<Summary>(`/api/admin/raids/${id}/summary`, { as: 'admin' })));
+  // สรุปผลเปิดเป็นหน้าต่างลอย (เดิมแสดงต่อท้ายตารางประวัติ 20 แถว จึงมองไม่เห็นว่ากดแล้วมีอะไรเกิดขึ้น)
+  const [summaryState, setSummaryState] = useState<{ id: number; error?: string } | null>(null);
+  const openSummary = async (id: number) => {
+    setSummary(null); setSummaryState({ id });
+    try { setSummary(await api<Summary>(`/api/admin/raids/${id}/summary`, { as: 'admin' })); }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 401) { onAuthError(); return; }
+      setSummaryState({ id, error: e instanceof Error ? e.message : 'โหลดสรุปผลไม่สำเร็จ' });
+    }
+  };
+  const closeSummary = () => { setSummary(null); setSummaryState(null); };
+  useEffect(() => {
+    if (!summaryState) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSummary(); };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [summaryState]);
 
   function exportCsv(s: Summary) {
     const rows = [['อันดับ', 'รหัส', 'ชื่อ', 'แผนก', 'ดาเมจ', 'จำนวนแตะ', 'สกิล'], ...s.top.map((t) => [t.rank, t.code, t.name, t.department, t.damage, t.taps, t.skills])];
@@ -152,8 +168,15 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
         </table>
       </section>
 
-      {summary && (
-        <section className="card wide">
+      {summaryState && (
+        <div className="modal" onClick={closeSummary}>
+          <section className="card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <button className="btn link modal-close" onClick={closeSummary} aria-label="ปิด">✕</button>
+            {!summary ? (
+              summaryState.error
+                ? <><h2>สรุปผล Raid #{summaryState.id}</h2><div className="error">{summaryState.error}</div></>
+                : <p className="muted">กำลังโหลดสรุปผล Raid #{summaryState.id}…</p>
+            ) : (<>
           <h2>สรุปผล Raid #{summary.raid.id}: {summary.raid.bossName} <span className={`badge ${summary.raid.status}`}>{STATUS_TH[summary.raid.status]}</span></h2>
           <div className="stats">
             <div><b>{fmt(summary.totals.damage)}</b><span>ดาเมจรวม</span></div>
@@ -169,7 +192,9 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
             <thead><tr><th>#</th><th>รหัส</th><th>ชื่อ</th><th>แผนก</th><th>ดาเมจ</th><th>แตะ</th><th>สกิล</th></tr></thead>
             <tbody>{summary.top.map((t) => <tr key={t.code}><td>{t.rank}</td><td>{t.code}</td><td>{t.name}</td><td>{t.department}</td><td className="num">{fmt(t.damage)}</td><td className="num">{fmt(t.taps)}</td><td className="num">{t.skills}</td></tr>)}</tbody>
           </table>
-        </section>
+            </>)}
+          </section>
+        </div>
       )}
     </div>
   );
