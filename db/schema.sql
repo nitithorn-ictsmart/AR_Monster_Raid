@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   question      TEXT        NOT NULL,
   choices       JSONB       NOT NULL CHECK (jsonb_typeof(choices) = 'array' AND jsonb_array_length(choices) BETWEEN 2 AND 6),
   answer_index  SMALLINT    NOT NULL CHECK (answer_index >= 0),
-  skill         VARCHAR(16) NOT NULL DEFAULT 'critical' CHECK (skill IN ('critical', 'ultimate')),
+  skill         VARCHAR(16) NOT NULL DEFAULT 'critical' CHECK (skill IN ('critical', 'ultimate', 'overdrive', 'rally')),
   is_active     BOOLEAN     NOT NULL DEFAULT TRUE,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS damage_logs (
   id           BIGSERIAL PRIMARY KEY,
   raid_id      INTEGER     NOT NULL REFERENCES raids(id),
   employee_id  INTEGER     NOT NULL REFERENCES employees(id),
-  kind         VARCHAR(16) NOT NULL CHECK (kind IN ('tap', 'critical', 'ultimate')),
+  kind         VARCHAR(16) NOT NULL CHECK (kind IN ('tap', 'critical', 'ultimate', 'overdrive', 'rally')),
   hits         INTEGER     NOT NULL DEFAULT 1 CHECK (hits > 0),
   damage       INTEGER     NOT NULL CHECK (damage >= 0),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -78,3 +78,9 @@ CREATE TABLE IF NOT EXISTS cheat_flags (
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS cheat_flags_raid ON cheat_flags (raid_id);
+
+-- v1.1: สกิลใหม่ overdrive / rally (DB ที่สร้างไว้แล้วต้องขยาย CHECK) รันซ้ำได้ ไม่กระทบข้อมูลเดิม
+ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_skill_check;
+ALTER TABLE quizzes ADD CONSTRAINT quizzes_skill_check CHECK (skill IN ('critical', 'ultimate', 'overdrive', 'rally'));
+ALTER TABLE damage_logs DROP CONSTRAINT IF EXISTS damage_logs_kind_check;
+ALTER TABLE damage_logs ADD CONSTRAINT damage_logs_kind_check CHECK (kind IN ('tap', 'critical', 'ultimate', 'overdrive', 'rally'));

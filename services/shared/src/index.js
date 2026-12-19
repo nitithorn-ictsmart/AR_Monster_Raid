@@ -9,6 +9,7 @@ module.exports = {
   keys: require('./keys'),
   raid: require('./raid'),
   ...require('./store'),
+  ...require('./skills'),
   ...require('./auth'),
   ...require('./password'),
   ...require('./http'),

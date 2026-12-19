@@ -24,12 +24,19 @@ function authorized(key, token) {
   try { verifyToken(token); return true; } catch { return false; }
 }
 
+// ค่าบัฟใน Redis คือ "โบนัส:หมดเวลา(ms)" (ดู attack-service)
+const rallyUntil = (v) => {
+  const until = Number(String(v || '').split(':')[1]) || 0;
+  return until > Date.now() ? until : 0;
+};
+
 async function buildSnapshot() {
   const store = getStore();
   const raid = await R.getCurrentRaid();
   if (!raid) return { type: 'snapshot', status: 'idle', serverTime: Date.now() };
-  const [hpRaw, top, players] = await Promise.all([
+  const [hpRaw, rallyRaw, top, players] = await Promise.all([
     store.get(K.hp(raid.raidId)),
+    store.get(K.buffTeam(raid.raidId)),
     store.zTop(K.top(raid.raidId), TOP_N),
     store.zCard(K.top(raid.raidId)),
   ]);
@@ -45,6 +52,7 @@ async function buildSnapshot() {
     startedAt: raid.startedAt,
     endsAt: raid.endsAt,
     players,
+    rallyUntil: rallyUntil(rallyRaw), // บัฟทีมที่กำลังทำงาน (ให้คนที่เข้าทีหลังเห็นด้วย)
     top: top.map((t, i) => ({ rank: i + 1, empId: Number(t.member), name: names[i] || `#${t.member}`, damage: t.score })),
     serverTime: Date.now(),
   };

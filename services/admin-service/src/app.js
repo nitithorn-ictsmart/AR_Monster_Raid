@@ -2,11 +2,10 @@
 // Backoffice Service :3015 (admin เท่านั้น): ตั้งค่าบอส, ควิซ, เริ่ม/หยุด Raid, สรุปผล
 const {
   createApp, finalize, listen, db, getStore, keys: K, raid: R, requireAuth,
-  intField, strField, HttpError, log,
+  intField, strField, HttpError, log, SKILLS,
 } = require('@ar-raid/shared');
 
 const URL_RE = /^(\/[\w\-./]+|https:\/\/[\w\-.:/%?=&]+)$/;
-const SKILLS = ['critical', 'ultimate'];
 
 function bossInput(b = {}) {
   const url = (v, name) => {
@@ -31,7 +30,7 @@ function quizInput(q = {}) {
   }
   const choices = q.choices.map((c, i) => strField(c, `ตัวเลือกที่ ${i + 1}`, { max: 200 }));
   const skill = q.skill ?? 'critical';
-  if (!SKILLS.includes(skill)) throw new HttpError(400, 'invalid_input', 'skill ต้องเป็น critical หรือ ultimate');
+  if (!SKILLS.includes(skill)) throw new HttpError(400, 'invalid_input', 'skill ต้องเป็น critical, ultimate, overdrive หรือ rally');
   return {
     question: strField(q.question, 'คำถาม', { max: 500 }),
     choices,

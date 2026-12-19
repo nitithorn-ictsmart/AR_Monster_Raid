@@ -75,6 +75,9 @@ async function loadBoss(url: string): Promise<THREE.Object3D> {
   }
 }
 
+const FLASH = { tap: 0xffffff, critical: 0xff5a00, ultimate: 0xffd400, overdrive: 0x35e0ff, rally: 0xff4fd8 } as const;
+const PARTICLES = { tap: 4, critical: 30, ultimate: 60, overdrive: 35, rally: 45 } as const;
+
 export class BossStage {
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
@@ -196,12 +199,12 @@ export class BossStage {
     this.renderer.render(this.scene, this.camera);
   }
 
-  hit(kind: 'tap' | 'critical' | 'ultimate') {
+  hit(kind: 'tap' | 'critical' | 'ultimate' | 'overdrive' | 'rally') {
     const big = kind !== 'tap';
     this.shake = big ? 2 : Math.min(1, this.shake + 0.4);
     this.flash = big ? 1.5 : 0.6;
-    this.flashColor.set(kind === 'ultimate' ? 0xffd400 : kind === 'critical' ? 0xff5a00 : 0xffffff);
-    const n = kind === 'ultimate' ? 60 : kind === 'critical' ? 30 : 4;
+    this.flashColor.set(FLASH[kind]);
+    const n = PARTICLES[kind];
     if (this.particles.length > 150) return;
     for (let i = 0; i < n; i++) {
       const mesh = new THREE.Mesh(

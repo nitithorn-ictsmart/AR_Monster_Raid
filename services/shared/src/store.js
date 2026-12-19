@@ -35,7 +35,10 @@ function createRedisStore(url) {
       if (nx) args.push('NX');
       return (await client.set(...args)) === 'OK';
     },
+    mGet: (keys) => client.mget(...keys),
     getDel: (k) => client.getdel(k),
+    async sAdd(k, m, ex) { await client.multi().sadd(k, String(m)).expire(k, ex).exec(); },
+    sMembers: (k) => client.smembers(k),
     del: (...k) => client.del(...k),
     incr: (k) => client.incr(k),
     expire: (k, s) => client.expire(k, s),
@@ -74,6 +77,7 @@ function createMemoryStore() {
   const kv = new Map(); // key -> { v, exp }
   const zsets = new Map();
   const hashes = new Map();
+  const sets = new Map();
   const bus = new EventEmitter();
   bus.setMaxListeners(100);
 
@@ -93,8 +97,11 @@ function createMemoryStore() {
       kv.set(k, { v: String(v), exp: ex ? Date.now() + ex * 1000 : 0 });
       return true;
     },
+    async mGet(keys) { return keys.map((k) => alive(k)?.v ?? null); },
+    async sAdd(k, m) { if (!sets.has(k)) sets.set(k, new Set()); sets.get(k).add(String(m)); },
+    async sMembers(k) { return [...(sets.get(k) || [])]; },
     async getDel(k) { const e = alive(k); kv.delete(k); return e?.v ?? null; },
-    async del(...keys) { let n = 0; for (const k of keys) n += kv.delete(k) | zsets.delete(k) | hashes.delete(k); return n; },
+    async del(...keys) { let n = 0; for (const k of keys) n += kv.delete(k) | zsets.delete(k) | hashes.delete(k) | sets.delete(k); return n; },
     async incr(k) {
       const e = alive(k);
       const v = (e ? Number(e.v) : 0) + 1;

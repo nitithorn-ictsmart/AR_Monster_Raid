@@ -38,6 +38,12 @@ const config = {
     maxTapsPerRequest: int(env.MAX_TAPS_PER_REQUEST, 30),
     criticalDamage: int(env.CRITICAL_DAMAGE, 500),
     ultimateDamage: int(env.ULTIMATE_DAMAGE, 2000),
+    // บัฟ: ตัวคูณดาเมจแตะ (เช่น 3 = ดาเมจแตะ x3) บัฟหลายแบบ "บวกโบนัส" ไม่คูณกัน
+    overdriveMult: int(env.OVERDRIVE_MULT, 3),
+    overdriveSec: int(env.OVERDRIVE_SEC, 8),
+    rallyMult: int(env.RALLY_MULT, 2),
+    rallySec: int(env.RALLY_SEC, 10),
+    rallyCooldownSec: int(env.RALLY_COOLDOWN_SEC, 45),
     nonceTtlSec: int(env.NONCE_TTL_SEC, 120),
     quizCooldownSec: int(env.QUIZ_COOLDOWN_SEC, 15),
     chargeTtlSec: int(env.CHARGE_TTL_SEC, 120),

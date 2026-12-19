@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { SKILLS, SKILL_LABEL, type Skill } from '../skills';
 import { api, ApiError, fmt, fmtTime, session, type User } from '../api';
 import { useNow, useRaidStatus } from '../useRaidStatus';
 import Login from './Login';
 
 interface Boss { id: number; name: string; description: string | null; maxHp: number; timeLimitSec: number; modelUrl: string; mindUrl: string; rewardText: string | null }
-interface Quiz { id: number; question: string; choices: string[]; answerIndex: number; skill: 'critical' | 'ultimate'; isActive: boolean }
+interface Quiz { id: number; question: string; choices: string[]; answerIndex: number; skill: Skill; isActive: boolean }
 interface RaidHistory { id: number; status: string; max_hp: number; final_hp: number | null; started_at: string; ended_at: string | null; boss_name: string }
 interface Summary {
   raid: { id: number; bossName: string; status: string; maxHp: number; finalHp: number | null; startedAt: string; endedAt: string | null; rewardText: string | null };
@@ -279,7 +280,7 @@ function QuizPanel() {
           <p className="muted small">เลือกวงกลมหน้าคำตอบที่ถูก (ใส่ได้ 2–6 ตัวเลือก ช่องว่างจะถูกตัดออก)</p>
           <label>สกิลที่ได้
             <select value={edit.skill} onChange={(e) => setEdit({ ...edit, skill: e.target.value as Quiz['skill'] })}>
-              <option value="critical">Critical</option><option value="ultimate">Ultimate</option>
+              {SKILLS.map((s) => <option key={s} value={s}>{SKILL_LABEL[s]}</option>)}
             </select>
           </label>
           {error && <div className="error">{error}</div>}

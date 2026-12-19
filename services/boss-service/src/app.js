@@ -2,10 +2,30 @@
 // Boss & Quiz Service :3012: ข้อมูลบอส/HP/.mind และควิซชาร์จสกิล (ตรวจคำตอบที่ Server)
 const {
   createApp, finalize, listen, db, getStore, keys: K, raid: R, requireAuth,
-  intField, HttpError, config,
+  intField, HttpError, config, SKILLS,
 } = require('@ar-raid/shared');
 
 const QUIZ_ANSWER_TTL_SEC = 60;
+const QUIZ_SEEN_TTL_SEC = 6 * 3600;
+
+// สุ่มควิซ 1 ข้อ (จำกัดตามสกิลถ้าระบุ) โดยไม่ซ้ำข้อที่ผู้เล่นคนนี้เจอแล้วในรอบนี้ ถ้าเจอครบแล้วเริ่มวนใหม่
+async function pickQuiz(raidId, empId, skill) {
+  const store = getStore();
+  const seenKey = K.quizSeen(raidId, empId);
+  const query = (seen) => db.query(
+    `SELECT id, question, choices, skill FROM quizzes
+      WHERE is_active AND ($1::varchar IS NULL OR skill = $1) AND id <> ALL($2::int[])
+      ORDER BY random() LIMIT 1`,
+    [skill, seen],
+  );
+  let { rows } = await query((await store.sMembers(seenKey)).map(Number));
+  if (!rows[0]) {
+    await store.del(seenKey);
+    ({ rows } = await query([]));
+  }
+  if (rows[0]) await store.sAdd(seenKey, rows[0].id, QUIZ_SEEN_TTL_SEC);
+  return rows[0];
+}
 
 async function currentBossView() {
   const store = getStore();
@@ -39,16 +59,15 @@ function buildApp() {
   app.get('/api/boss/quiz', requireAuth(), async (req, res) => {
     const raid = await R.getCurrentRaid();
     if (!R.isActive(raid)) throw new HttpError(409, 'raid_not_active', 'ยังไม่เริ่มการต่อสู้');
+    const skill = req.query.skill ?? null; // ไม่ระบุ = สุ่มทุกสกิล
+    if (skill !== null && !SKILLS.includes(skill)) throw new HttpError(400, 'invalid_input', 'สกิลไม่ถูกต้อง');
     const store = getStore();
     const cd = config.game.quizCooldownSec;
     if (!(await store.set(K.quizCooldown(req.user.id), '1', { nx: true, ex: cd }))) {
       throw new HttpError(429, 'quiz_cooldown', 'รอสักครู่ก่อนชาร์จสกิลครั้งถัดไป', { retryAfterSec: cd });
     }
-    const { rows } = await db.query(
-      `SELECT id, question, choices, skill FROM quizzes WHERE is_active ORDER BY random() LIMIT 1`,
-    );
-    if (!rows[0]) throw new HttpError(404, 'no_quiz', 'ยังไม่มีคำถาม');
-    const q = rows[0];
+    const q = await pickQuiz(raid.raidId, req.user.id, skill);
+    if (!q) throw new HttpError(404, 'no_quiz', 'ยังไม่มีคำถามสำหรับสกิลนี้');
     await store.set(K.quizPending(req.user.id), `${raid.raidId}:${q.id}`, { ex: QUIZ_ANSWER_TTL_SEC });
     res.json({ quizId: q.id, question: q.question, choices: q.choices, skill: q.skill, answerWithinSec: QUIZ_ANSWER_TTL_SEC });
   });

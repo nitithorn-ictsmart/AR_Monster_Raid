@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { api, ApiError, fmt, fmtTime, session, type User } from '../api';
-import { AttackClient, type Skill } from '../attackClient';
+import { AttackClient } from '../attackClient';
+import { SKILLS, SKILL_HINT, SKILL_LABEL, type Skill } from '../skills';
 import { BossStage, type StageMode } from '../ar/BossStage';
 import { useNow, useRaidStatus, type RaidEvent } from '../useRaidStatus';
 import Login from './Login';
@@ -12,7 +13,8 @@ interface BossInfo {
 interface Quiz { quizId: number; question: string; choices: string[]; skill: Skill; answerWithinSec: number }
 interface Floater { id: number; x: number; y: number; text: string; cls: string }
 
-const SKILL_LABEL: Record<Skill, string> = { critical: 'Critical ⚡', ultimate: 'Ultimate 🔥' };
+interface Buff { until: number; mult: number } // เวลาของ Server (ms)
+const NO_BUFF: Buff = { until: 0, mult: 0 };
 
 export default function Play() {
   const [user, setUser] = useState<User | null>(() => session.get('player')?.user ?? null);
@@ -35,7 +37,9 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [quizResult, setQuizResult] = useState<{ correct: boolean; correctIndex: number; picked: number } | null>(null);
   const [quizCooldownUntil, setQuizCooldownUntil] = useState(0);
-  const [charges, setCharges] = useState<Record<Skill, number>>({ critical: 0, ultimate: 0 }); // หมดอายุ (ms)
+  const [charges, setCharges] = useState<Record<Skill, number>>({ critical: 0, ultimate: 0, overdrive: 0, rally: 0 }); // หมดอายุ (ms)
+  const [buffs, setBuffs] = useState<{ overdrive: Buff; rally: Buff }>({ overdrive: NO_BUFF, rally: NO_BUFF });
+  const [rallyCdUntil, setRallyCdUntil] = useState(0); // Rally ใช้ซ้ำได้เมื่อไหร่ (เวลาของ Server)
   const [stageError, setStageError] = useState('');
 
   const stageEl = useRef<HTMLDivElement>(null);
@@ -43,6 +47,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
   const client = useRef<AttackClient | null>(null);
   const floaterId = useRef(0);
   const now = useNow(250);
+  const clockOffsetRef = useRef(0);
 
   const showToast = useCallback((t: string) => {
     setToast(t);
@@ -78,7 +83,17 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       setEndStatus(''); setMyDamage(0); setPhase('lobby'); stopGame(); void loadBoss();
       showToast(`⚔️ ${e.bossName} ปรากฏตัวแล้ว!`);
     } else if (e.type === 'skill') {
-      setFeed((f) => [`${e.name} ใช้ ${SKILL_LABEL[e.skill]} −${fmt(e.damage)}`, ...f].slice(0, 3));
+      const label = SKILL_LABEL[e.skill];
+      const text = e.damage > 0 ? `${e.name} ใช้ ${label} −${fmt(e.damage)}`
+        : e.skill === 'rally' ? `${e.name} ใช้ ${label} ทั้งทีมแตะแรงขึ้น ×${e.mult}` : `${e.name} ใช้ ${label} ×${e.mult}`;
+      setFeed((f) => [text, ...f].slice(0, 3));
+      if (e.skill === 'rally' && e.until) {
+        setBuffs((b) => ({ ...b, rally: { until: e.until!, mult: e.mult ?? 0 } }));
+        if (e.cooldownUntil) setRallyCdUntil(e.cooldownUntil);
+        if (e.empId !== user.id) stage.current?.hit('rally');
+      } else if (e.skill === 'overdrive' && e.empId === user.id && e.until) {
+        setBuffs((b) => ({ ...b, overdrive: { until: e.until!, mult: e.mult ?? 0 } }));
+      }
     } else if (e.type === 'last_hit') {
       setFeed((f) => [`🏆 ${e.name} ปิดฉากบอส!`, ...f].slice(0, 3));
     } else if (e.type === 'raid_end') {
@@ -86,10 +101,16 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       client.current?.stop();
       if (e.status === 'victory') stage.current?.setDefeated();
     }
-  }, [loadBoss, showToast, stopGame]);
+  }, [loadBoss, showToast, stopGame, user.id]);
 
   const { snap, connected, clockOffset } = useRaidStatus(`token=${encodeURIComponent(token)}`, onEvent);
+  clockOffsetRef.current = clockOffset;
   useEffect(() => { if (snap?.hp !== undefined && snap.raidId === boss?.raidId) setHp(snap.hp); }, [snap, boss?.raidId]);
+  // คนที่เข้ามาตอน Rally กำลังทำงาน ให้เห็นบัฟด้วย
+  useEffect(() => {
+    const u = snap?.rallyUntil;
+    if (u) setBuffs((b) => (b.rally.until >= u ? b : { ...b, rally: { until: u, mult: b.rally.mult } }));
+  }, [snap?.rallyUntil]);
 
   async function startGame(m: StageMode) {
     if (!boss?.active || !stageEl.current) return;
@@ -110,6 +131,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
         },
         onEnded: (reason) => { if (reason === 'logged_out') onLogout(); else void loadBoss(); },
         onError: showToast,
+        onRallyCooldown: (sec) => setRallyCdUntil(Date.now() + clockOffsetRef.current + sec * 1000),
       });
       await c.start();
       client.current = c;
@@ -129,14 +151,15 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
     stage.current?.hit('tap');
     navigator.vibrate?.(8);
     const id = ++floaterId.current;
-    setFloaters((f) => [...f.slice(-15), { id, x: e.clientX, y: e.clientY, text: `-${client.current?.tapDamage ?? 10}`, cls: '' }]);
+    const m = client.current?.mult ?? 1;
+    setFloaters((f) => [...f.slice(-15), { id, x: e.clientX, y: e.clientY, text: `-${(client.current?.tapDamage ?? 10) * m}`, cls: m > 1 ? 'buffed' : '' }]);
     setTimeout(() => setFloaters((f) => f.filter((x) => x.id !== id)), 700);
   }
 
-  async function openQuiz() {
+  async function openQuiz(skill: Skill) {
     try {
       setQuizResult(null);
-      setQuiz(await api<Quiz>('/api/boss/quiz', { as: 'player' }));
+      setQuiz(await api<Quiz>(`/api/boss/quiz?skill=${skill}`, { as: 'player' }));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'quiz_cooldown') {
         setQuizCooldownUntil(Date.now() + Number(err.body.retryAfterSec || 15) * 1000);
@@ -162,9 +185,17 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   async function fireSkill(s: Skill) {
     if (!client.current || charges[s] < Date.now()) return;
+    const prev = charges[s];
     setCharges((c) => ({ ...c, [s]: 0 }));
-    const ok = await client.current.useSkill(s);
-    if (ok) {
+    const r = await client.current.useSkill(s);
+    // Rally ติด cooldown: Server เก็บ charge ไว้ให้ ไม่ต้องให้ผู้เล่นตอบควิซใหม่
+    if (!r && s === 'rally') setCharges((c) => (c.rally ? c : { ...c, rally: prev }));
+    if (r) {
+      if (s === 'overdrive' && r.until) setBuffs((b) => ({ ...b, overdrive: { until: r.until!, mult: r.mult ?? 0 } }));
+      if (s === 'rally' && r.until) {
+        setBuffs((b) => ({ ...b, rally: { until: r.until!, mult: r.mult ?? 0 } }));
+        if (r.cooldownUntil) setRallyCdUntil(r.cooldownUntil);
+      }
       const id = ++floaterId.current;
       setFloaters((f) => [...f, { id, x: innerWidth / 2, y: innerHeight * 0.4, text: SKILL_LABEL[s], cls: `skill ${s}` }]);
       setTimeout(() => setFloaters((f) => f.filter((x) => x.id !== id)), 1400);
@@ -178,6 +209,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
   const remaining = endsAt ? endsAt - (now + clockOffset) : 0;
   const myRank = snap?.top?.find((t) => t.empId === user.id)?.rank;
   const quizCd = Math.max(0, quizCooldownUntil - now);
+  const serverNow = now + clockOffset;
 
   return (
     <div className="play">
@@ -195,6 +227,11 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
           <span>ดาเมจของฉัน <b>{fmt(myDamage)}</b>{myRank ? ` · อันดับ ${myRank}` : ''}</span>
           <span className={`dot ${connected ? 'ok' : ''}`} title={connected ? 'เชื่อมต่อแล้ว' : 'กำลังเชื่อมต่อ'} />
         </div>
+        <div className="buffs">
+          {(['overdrive', 'rally'] as const).map((k) => buffs[k].until > serverNow && (
+            <span key={k} className={`buff ${k}`}>{SKILL_LABEL[k]}{buffs[k].mult ? ` ×${buffs[k].mult}` : ''} {Math.ceil((buffs[k].until - serverNow) / 1000)}s</span>
+          ))}
+        </div>
         <div className="feed">{feed.map((f, i) => <div key={i}>{f}</div>)}</div>
       </div>
 
@@ -210,15 +247,20 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       {/* ปุ่มสกิล */}
       {phase === 'playing' && (
         <div className="skills">
-          <button className="btn quiz" onClick={openQuiz} disabled={quizCd > 0 || !!quiz}>
-            {quizCd > 0 ? `ชาร์จได้ใน ${Math.ceil(quizCd / 1000)}s` : '❓ ตอบควิซชาร์จสกิล'}
-          </button>
-          {(['critical', 'ultimate'] as Skill[]).map((s) => (
-            <button key={s} className={`btn skill-btn ${s} ${charges[s] > now ? 'ready' : ''}`}
-              disabled={charges[s] <= now || !found} onClick={() => fireSkill(s)}>
-              {SKILL_LABEL[s]}{charges[s] > now ? ` ${Math.ceil((charges[s] - now) / 1000)}s` : ''}
-            </button>
-          ))}
+          {SKILLS.map((s) => {
+            const ready = charges[s] > now;
+            const cd = s === 'rally' ? Math.max(0, rallyCdUntil - serverNow) : 0; // Rally พักสกิลทั้งรอบ
+            const sub = ready
+              ? (cd > 0 ? `พักสกิล ${Math.ceil(cd / 1000)}s` : `พร้อมใช้ · ${Math.ceil((charges[s] - now) / 1000)}s`)
+              : (quizCd > 0 ? `ชาร์จได้ใน ${Math.ceil(quizCd / 1000)}s` : '❓ ตอบควิซเพื่อชาร์จ');
+            return (
+              <button key={s} title={SKILL_HINT[s]} className={`btn skill-btn ${s} ${ready && cd === 0 ? 'ready' : ''}`}
+                disabled={ready ? !found || cd > 0 : quizCd > 0 || !!quiz}
+                onClick={() => (ready ? fireSkill(s) : openQuiz(s))}>
+                <span>{SKILL_LABEL[s]}</span><small>{sub}</small>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -267,7 +309,7 @@ function Game({ user, onLogout }: { user: User; onLogout: () => void }) {
       {quiz && (
         <div className="overlay">
           <div className="card quiz-card">
-            <div className="muted">ตอบถูกได้ {SKILL_LABEL[quiz.skill]}</div>
+            <div className="muted">ตอบถูกได้ {SKILL_LABEL[quiz.skill]} · {SKILL_HINT[quiz.skill]}</div>
             <h3>{quiz.question}</h3>
             <div className="choices">
               {quiz.choices.map((c, i) => (

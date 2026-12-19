@@ -15,4 +15,9 @@ module.exports = {
   quizPending: (empId) => `quiz:pending:${empId}`,
   quizCooldown: (empId) => `quiz:cd:${empId}`,
   charge: (raidId, empId, skill) => `raid:${raidId}:charge:${empId}:${skill}`,
+  // บัฟ: ค่า = "โบนัส:หมดเวลา(ms)" เช่น "2:1766000000000" (โบนัส 2 = ดาเมจแตะ x3)
+  buffTeam: (raidId) => `raid:${raidId}:buff:team`,
+  buffSelf: (raidId, empId) => `raid:${raidId}:buff:${empId}`,
+  rallyCooldown: (raidId) => `raid:${raidId}:rally-cd`,
+  quizSeen: (raidId, empId) => `raid:${raidId}:quizseen:${empId}`, // SET ของ quiz id ที่คนนี้เจอแล้ว
 };

@@ -1,21 +1,25 @@
 import { api, ApiError } from './api';
 
-export type Skill = 'critical' | 'ultimate';
-interface SessionRes { nonce: string; tap: { damage: number; sendEveryMs: number; maxTapsPerRequest: number }; skills: Record<Skill, number> }
-interface HitRes { nonce: string | null; damage: number; hp: number; accepted?: number }
+import type { Skill } from './skills';
+export type { Skill } from './skills';
+interface SessionRes { nonce: string; tap: { damage: number; sendEveryMs: number; maxTapsPerRequest: number } }
+// mult = ตัวคูณดาเมจแตะที่ Server ใช้ (จากบัฟ), until/cooldownUntil = เวลาของ Server (ms)
+export interface HitRes { nonce: string | null; damage: number; hp: number; accepted?: number; mult?: number; until?: number; cooldownUntil?: number }
 
 export interface AttackCallbacks {
   onHit: (r: { hp: number; damage: number; kind: 'tap' | Skill }) => void;
   onEnded: (reason: string) => void;
   onError: (message: string) => void;
+  onRallyCooldown?: (retryAfterSec: number) => void;
 }
 
 // ส่งการโจมตีตาม nonce chain: ส่งได้ทีละคำขอ, รวมการแตะเป็นชุด, สกิลได้ลำดับก่อนการแตะ
 export class AttackClient {
   tapDamage = 10;
+  mult = 1; // ตัวคูณดาเมจแตะล่าสุดที่ Server แจ้งมา (ใช้แสดงผลเท่านั้น)
   private nonce: string | null = null;
   private pendingTaps = 0;
-  private skillQueue: { skill: Skill; resolve: (ok: boolean) => void }[] = [];
+  private skillQueue: { skill: Skill; resolve: (r: HitRes | null) => void }[] = [];
   private busy = false;
   private stopped = false;
   private sendEveryMs = 400;
@@ -35,7 +39,7 @@ export class AttackClient {
   stop() {
     this.stopped = true;
     clearInterval(this.timer);
-    for (const q of this.skillQueue) q.resolve(false);
+    for (const q of this.skillQueue) q.resolve(null);
     this.skillQueue = [];
   }
 
@@ -44,7 +48,7 @@ export class AttackClient {
     this.pendingTaps = Math.min(this.pendingTaps + 1, this.maxTaps * 2);
   }
 
-  useSkill(skill: Skill): Promise<boolean> {
+  useSkill(skill: Skill): Promise<HitRes | null> {
     return new Promise((resolve) => this.skillQueue.push({ skill, resolve }));
   }
 
@@ -80,18 +84,19 @@ export class AttackClient {
       if (skill) {
         const r = await api<HitRes>('/api/attack/skill', { body: { nonce, skill: skill.skill }, as: 'player' });
         this.nonce = r.nonce;
-        skill.resolve(true);
+        skill.resolve(r);
         this.cb.onHit({ hp: r.hp, damage: r.damage, kind: skill.skill });
       } else {
         const taps = Math.min(this.pendingTaps, this.maxTaps);
         this.pendingTaps -= taps;
         const r = await api<HitRes>('/api/attack/tap', { body: { nonce, taps }, as: 'player' });
         this.nonce = r.nonce;
+        this.mult = r.mult ?? 1;
         this.cb.onHit({ hp: r.hp, damage: r.damage, kind: 'tap' });
       }
       if (!this.nonce) { this.stop(); this.cb.onEnded('boss_defeated'); }
     } catch (err) {
-      skill?.resolve(false);
+      skill?.resolve(null);
       await this.recover(err);
     } finally {
       this.busy = false;
@@ -101,7 +106,12 @@ export class AttackClient {
   private async recover(err: unknown) {
     const e = err instanceof ApiError ? err : new ApiError(0, 'unknown', 'เกิดข้อผิดพลาด');
     if (e.code === 'raid_not_active') { this.stop(); this.cb.onEnded(String(e.body.status || 'ended')); return; }
-    if (e.code === 'no_charge' && typeof e.body.nonce === 'string') { this.nonce = e.body.nonce; this.cb.onError(e.message); return; }
+    if ((e.code === 'no_charge' || e.code === 'rally_cooldown') && typeof e.body.nonce === 'string') {
+      this.nonce = e.body.nonce;
+      if (e.code === 'rally_cooldown') this.cb.onRallyCooldown?.(Number(e.body.retryAfterSec) || 45);
+      this.cb.onError(e.message);
+      return;
+    }
     if (e.status === 401) { this.stop(); this.cb.onEnded('logged_out'); return; }
     if (e.status !== 409) this.cb.onError(e.message);
     // bad_nonce / เน็ตหลุด / 429: รอเล็กน้อยแล้วเปิด session ใหม่

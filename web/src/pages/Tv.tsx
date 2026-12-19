@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmt, fmtTime } from '../api';
 import { useNow, useRaidStatus, type RaidEvent } from '../useRaidStatus';
+import { SKILL_ICON } from '../skills';
 
 // จอทีวีกลางออฟฟิศ: /tv?key=TV_DISPLAY_KEY
 export default function Tv() {
@@ -17,7 +18,10 @@ export default function Tv() {
   }, []);
 
   const onEvent = useCallback((e: RaidEvent) => {
-    if (e.type === 'skill') push(`${e.skill === 'ultimate' ? '🔥' : '⚡'} ${e.name} ใช้ ${e.skill.toUpperCase()}  −${fmt(e.damage)}`, e.skill);
+    if (e.type === 'skill') {
+      const effect = e.damage > 0 ? `  −${fmt(e.damage)}` : e.skill === 'rally' ? ` ทั้งทีมแตะแรงขึ้น ×${e.mult}` : ` ×${e.mult}`;
+      push(`${SKILL_ICON[e.skill]} ${e.name} ใช้ ${e.skill.toUpperCase()}${effect}`, e.skill);
+    }
     if (e.type === 'raid_start') { setEvents([]); setLastHit(''); push(`⚔️ ${e.bossName} ปรากฏตัว!`); }
     if (e.type === 'last_hit') setLastHit(e.name);
   }, [push]);
@@ -41,6 +45,7 @@ export default function Tv() {
   const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
   const remaining = snap?.endsAt ? snap.endsAt - (now + clockOffset) : 0;
   const joinUrl = `${location.origin}/play`;
+  const rallyLeft = snap?.rallyUntil ? snap.rallyUntil - (now + clockOffset) : 0;
 
   return (
     <div className={`tv ${status}`}>
@@ -66,6 +71,10 @@ export default function Tv() {
             <div className="fill" style={{ width: `${pct}%` }} />
             <div className="label">{fmt(hp)} / {fmt(maxHp)} HP ({pct.toFixed(1)}%)</div>
           </div>
+
+          {status === 'running' && rallyLeft > 0 && (
+            <div className="tv-rally">📣 RALLY! ดาเมจแตะของทุกคนเพิ่มขึ้น · เหลือ {Math.ceil(rallyLeft / 1000)} วินาที</div>
+          )}
 
           <main className="tv-main">
             <section className="tv-top">

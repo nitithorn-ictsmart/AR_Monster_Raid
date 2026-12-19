@@ -85,25 +85,71 @@ async function main() {
   ok(r.status === 403 && r.body.error === 'no_charge', 'ใช้สกิลโดยไม่ชาร์จไม่ได้');
   nonce = r.body.nonce;
 
-  // --- quiz → charge → skill (ลองจนกว่าจะได้คำตอบถูก โดยอ่านเฉลยจาก admin API)
+  // --- quiz → charge → skill (อ่านเฉลยจาก admin API) ควิซมี cooldown ต่อคน จึงใช้พนักงานคนละคนต่อสกิล
   const { body: quizzes } = await call('admin', '/api/admin/quizzes', { token: admin });
-  r = await call('boss', '/api/boss/quiz', { token: p1 });
-  ok(r.status === 200 && r.body.answerIndex === undefined && !('answer_index' in r.body), 'ได้ควิซ (ไม่มีเฉลยติดมา)');
-  const q = r.body;
-  r = await call('boss', '/api/boss/quiz', { token: p1 });
+  ok(quizzes.filter((x) => x.isActive).length >= 30, `มีควิซอย่างน้อย 30 ข้อ (${quizzes.length})`);
+  for (const sk of ['critical', 'ultimate', 'overdrive', 'rally']) {
+    ok(quizzes.filter((x) => x.skill === sk && x.isActive).length >= 6, `ควิซสกิล ${sk} มีอย่างน้อย 6 ข้อ`);
+  }
+  const login = async (code) => (await call('auth', '/api/auth/login', { method: 'POST', body: { employeeCode: code } })).body.token;
+  const charge = async (token, skill) => {
+    const q = await call('boss', `/api/boss/quiz?skill=${skill}`, { token });
+    if (q.status !== 200 || q.body.skill !== skill) return { q };
+    const ans = quizzes.find((x) => x.id === q.body.quizId).answerIndex;
+    const a = await call('boss', '/api/boss/quiz/answer', { method: 'POST', token, body: { quizId: q.body.quizId, answerIndex: ans } });
+    return { q, a };
+  };
+
+  r = await call('boss', '/api/boss/quiz?skill=nope', { token: p1 });
+  ok(r.status === 400, 'ขอควิซของสกิลที่ไม่มีไม่ได้');
+  let c = await charge(p1, 'ultimate');
+  ok(c.q.status === 200 && c.q.body.answerIndex === undefined && !('answer_index' in c.q.body), 'ได้ควิซของสกิลที่เลือก (ไม่มีเฉลยติดมา)');
+  r = await call('boss', '/api/boss/quiz?skill=ultimate', { token: p1 });
   ok(r.status === 429, 'ควิซติด cooldown');
-  const ans = quizzes.find((x) => x.id === q.quizId).answerIndex;
-  r = await call('boss', '/api/boss/quiz/answer', { method: 'POST', token: p1, body: { quizId: q.quizId, answerIndex: ans } });
-  ok(r.status === 200 && r.body.correct && r.body.charged, `ตอบถูก → ชาร์จ ${r.body.skill}`);
-  r = await call('attack', '/api/attack/skill', { method: 'POST', token: p1, body: { nonce, skill: q.skill } });
-  const skillDmg = q.skill === 'ultimate' ? 2000 : 500;
-  ok(r.status === 200 && r.body.damage === skillDmg, `ใช้สกิล ${q.skill} = ${r.body.damage}`);
+  ok(c.a.status === 200 && c.a.body.correct && c.a.body.charged, `ตอบถูก → ชาร์จ ${c.a.body.skill}`);
+  r = await call('attack', '/api/attack/skill', { method: 'POST', token: p1, body: { nonce, skill: 'ultimate' } });
+  ok(r.status === 200 && r.body.damage === 2000, `ใช้สกิล ultimate = ${r.body.damage}`);
   nonce = r.body.nonce;
+
+  // --- สกิลบัฟ: Overdrive (ส่วนตัว x3) → Rally (ทีม x2) ซ้อนกันแบบบวกโบนัส = x4
+  const [p3, p4, p5] = [await login('E0003'), await login('E0004'), await login('E0005')];
+  const [s3, s4, s5] = await Promise.all([p3, p4, p5].map((t) => call('attack', '/api/attack/session', { method: 'POST', token: t })));
+  let n3 = s3.body.nonce; let n4 = s4.body.nonce; let n5 = s5.body.nonce;
+  c = await charge(p3, 'overdrive');
+  ok(c.a?.body.charged && c.a.body.skill === 'overdrive', 'ตอบควิซถูก → ชาร์จ overdrive');
+  r = await call('attack', '/api/attack/skill', { method: 'POST', token: p3, body: { nonce: n3, skill: 'overdrive' } });
+  ok(r.status === 200 && r.body.damage === 0 && r.body.mult === 3 && r.body.until > Date.now(), `ใช้ overdrive → ดาเมจแตะ x${r.body.mult}`);
+  n3 = r.body.nonce;
+  r = await call('attack', '/api/attack/tap', { method: 'POST', token: p3, body: { nonce: n3, taps: 5 } });
+  ok(r.status === 200 && r.body.mult === 3 && r.body.damage === 150, `แตะ 5 ครั้งตอน overdrive = ${r.body.damage} (คาดไว้ 150)`);
+  n3 = r.body.nonce;
+  r = await call('attack', '/api/attack/tap', { method: 'POST', token: p4, body: { nonce: n4, taps: 5 } });
+  ok(r.status === 200 && r.body.mult === 1 && r.body.damage === 50, 'overdrive ไม่ส่งผลกับคนอื่น');
+  n4 = r.body.nonce;
+
+  c = await charge(p4, 'rally');
+  ok(c.a?.body.charged && c.a.body.skill === 'rally', 'ตอบควิซถูก → ชาร์จ rally');
+  r = await call('attack', '/api/attack/skill', { method: 'POST', token: p4, body: { nonce: n4, skill: 'rally' } });
+  ok(r.status === 200 && r.body.mult === 2 && r.body.until > Date.now() && r.body.cooldownUntil > r.body.until, 'ใช้ rally → ทีมแตะ x2 และมี cooldown');
+  n4 = r.body.nonce;
+  await new Promise((res) => setTimeout(res, 500)); // ให้พ้นช่วงจำกัดอัตราแตะ ไม่งั้นรับไม่ครบ 5 ครั้ง
+  r = await call('attack', '/api/attack/tap', { method: 'POST', token: p3, body: { nonce: n3, taps: 5 } });
+  ok(r.status === 200 && r.body.mult === 4 && r.body.damage === 200, `overdrive + rally = x${r.body.mult} (แตะ 5 ครั้ง = ${r.body.damage})`);
+  n3 = r.body.nonce;
+
+  c = await charge(p5, 'rally');
+  ok(c.a?.body.charged, 'คนที่ 3 ชาร์จ rally');
+  r = await call('attack', '/api/attack/skill', { method: 'POST', token: p5, body: { nonce: n5, skill: 'rally' } });
+  ok(r.status === 409 && r.body.error === 'rally_cooldown' && typeof r.body.nonce === 'string', 'rally ซ้ำช่วง cooldown ไม่ได้ (ได้ nonce ใหม่กลับมา)');
+  n5 = r.body.nonce;
+  await new Promise((res) => setTimeout(res, 600));
+  const snapNow = events.filter((e) => e.type === 'snapshot').at(-1);
+  ok(snapNow?.rallyUntil > Date.now(), 'snapshot จอทีวีมี rallyUntil ระหว่างที่ rally ทำงาน');
 
   // --- 2 คนรุมตีพร้อมกันจนบอสตาย
   const s2 = await call('attack', '/api/attack/session', { method: 'POST', token: p2 });
   let n2 = s2.body.nonce;
-  let hp = r.body.hp;
+  let hp = 1;
   for (let i = 0; i < 60 && hp > 0; i++) {
     await new Promise((res) => setTimeout(res, 120));
     const [a, b] = await Promise.all([
@@ -120,10 +166,11 @@ async function main() {
 
   await new Promise((res) => setTimeout(res, 1500));
   ok(events.some((e) => e.type === 'raid_start'), 'TV ได้ event raid_start');
-  ok(events.some((e) => e.type === 'skill'), 'TV ได้ event skill');
+  ok(events.some((e) => e.type === 'skill' && e.skill === 'ultimate'), 'TV ได้ event skill');
+  ok(events.some((e) => e.type === 'skill' && e.skill === 'rally' && e.until && e.mult === 2), 'TV ได้ event rally');
   ok(events.some((e) => e.type === 'raid_end' && e.status === 'victory'), 'TV ได้ event victory');
   const last = events.filter((e) => e.type === 'snapshot').at(-1);
-  ok(last && last.hp === 0 && last.top.length === 2, `snapshot สุดท้าย hp=0, top ${last?.top.length} คน`);
+  ok(last && last.hp === 0 && last.top.length === 4, `snapshot สุดท้าย hp=0, top ${last?.top.length} คน`);
   ws.close();
 
   r = await call('admin', `/api/admin/raids/${raidId}/summary`, { token: admin });

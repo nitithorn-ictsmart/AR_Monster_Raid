@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Skill } from './skills';
 
 export interface TopEntry { rank: number; empId: number; name: string; damage: number }
 export interface Snapshot {
@@ -12,13 +13,14 @@ export interface Snapshot {
   startedAt?: number;
   endsAt?: number;
   players?: number;
+  rallyUntil?: number; // บัฟทีมที่กำลังทำงาน (เวลาของ Server)
   top?: TopEntry[];
   serverTime: number;
 }
 export type RaidEvent =
   | { type: 'raid_start'; raidId: number; bossName: string }
   | { type: 'raid_end'; raidId: number; status: Snapshot['status']; hp: number }
-  | { type: 'skill'; raidId: number; empId: number; name: string; skill: 'critical' | 'ultimate'; damage: number }
+  | { type: 'skill'; raidId: number; empId: number; name: string; skill: Skill; damage: number; mult?: number; until?: number; cooldownUntil?: number }
   | { type: 'last_hit'; raidId: number; empId: number; name: string };
 
 // ต่อ WebSocket ไปที่ raid-status พร้อม reconnect อัตโนมัติ

@@ -98,7 +98,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - `GET /api/boss/quiz` → `POST /api/boss/quiz/answer` ถ้าตอบถูกจะได้ charge 1 ครั้ง → `POST /api/attack/skill {nonce, skill}`
 - จอทีวี: WS `/api/raid-status/ws?key=TV_DISPLAY_KEY` (หรือ `?token=JWT`) ส่ง snapshot ทุก 250ms เมื่อข้อมูลเปลี่ยน และส่ง event `raid_start` / `skill` / `last_hit` / `raid_end` ทันที
 
-## ส่วนเพิ่ม v1.1: เสียงประกอบ, ควิซ 30 ข้อ, สกิล 4 แบบ (ออกแบบแล้ว **ยังไม่ได้เขียนโค้ด**)
+## ส่วนเพิ่ม v1.1: เสียงประกอบ, ควิซ 30 ข้อ, สกิล 4 แบบ (สกิล + ควิซ **ทำแล้วและขึ้น production** ส่วนเสียง **ยังไม่ได้ทำ**)
 
 รายละเอียดเต็มอยู่ใน Blueprint **ข้อ 5** (`Dev Design and Scope/ar_monster_raid_technical_blueprint_ubuntu_nginx_pm2_edition.html`) ถ้าโค้ดกับเอกสารไม่ตรงให้ยึดเอกสาร สรุปที่ต้องจำ:
 
@@ -109,7 +109,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
   - ต้อง migration DB ขยาย CHECK ของ `quizzes.skill` และ `damage_logs.kind` (DB ใช้ร่วมกับ production ห้ามลบข้อมูลเดิม)
 - **ควิซ 30 ข้อ:** Critical 10 / Overdrive 7 / Rally 7 / Ultimate 6 ผู้เล่น**เลือกสกิลก่อน** แล้ว `GET /api/boss/quiz?skill=...` สุ่มจากกลุ่มของสกิลนั้น (ไม่ส่ง skill = สุ่มเหมือนเดิม) และไม่ซ้ำข้อเดิมในรอบเดียวกัน (`raid:{id}:quizseen:{empId}`) 22 ข้อใหม่เป็นตัวอย่างทั่วไป **ต้องแก้เป็นเรื่องของบริษัทจริง**
 - ⚠️ ทุกการแตะต้องอ่าน Redis เพิ่ม 1 ครั้ง ขณะที่ VM 2 vCPU เต็มที่ 300 คนอยู่แล้ว → ต้อง load test ซ้ำหลังทำ
-- งานที่ต้องแก้: `db/schema.sql` + migration + `seed.sql`, `services/shared` (config, keys, store: mget/sAdd/sMembers ทั้ง 2 adapter), attack-service, boss-service, raid-status-service, web (Play/Tv/Admin/BossStage/audio.ts), `infra/nginx/ar-raid`, tests (smoke + load)
+- (ทำแล้ว ยกเว้นเสียง) งานที่แก้: `db/schema.sql` + migration + `seed.sql`, `services/shared` (config, keys, store: mget/sAdd/sMembers ทั้ง 2 adapter), attack-service, boss-service, raid-status-service, web (Play/Tv/Admin/BossStage/audio.ts), `infra/nginx/ar-raid`, tests (smoke + load)
 
 ## จุดที่ต่างจาก Blueprint (แก้แล้วใน infra/)
 - Nginx `limit_req_zone $binary_remote_addr` ใช้ไม่ได้ เพราะทุก request มาจาก cloudflared (127.0.0.1) และพนักงานทั้งออฟฟิศอยู่หลัง NAT เดียวกัน จึงเปลี่ยนไปใช้ key เป็น `$http_authorization` (ต่อผู้ใช้) และใช้ `real_ip_header CF-Connecting-IP`
@@ -162,4 +162,4 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
 - [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
 - [ ] P8 หลังวันนี้
-- [ ] P9 ส่วนเพิ่ม v1.1 (เสียง / ควิซ 30 ข้อ / สกิล 4 แบบ): **ออกแบบแล้วใน Blueprint ข้อ 5 และ CLAUDE.md ยังไม่ได้เขียนโค้ด** รอผู้ใช้ยืนยันแล้วเริ่มตามลำดับในตาราง P9 (ต้องการไฟล์เพลง/เอฟเฟกต์ที่ถูกลิขสิทธิ์ และคำถามควิซจริงของบริษัท)
+- [~] P9 ส่วนเพิ่ม v1.1: ✅ ควิซ 30 ข้อ (เลือกสกิลก่อนชาร์จ, ไม่ซ้ำข้อ) + ✅ สกิล 4 แบบ (Overdrive/Rally) ทำแล้ว ขึ้น VM แล้ว smoke ผ่านผ่านโดเมนจริง (บัฟใช้ร่วมกันข้าม attack-service 2 instance ได้) DB migration อยู่ใน `db/schema.sql` (รันซ้ำได้ ผ่าน `npm run db:init` แล้วบน DB ที่ใช้ร่วมกัน) ⏳ ยังเหลือ: **เสียงประกอบ** (รอไฟล์เสียงถูกลิขสิทธิ์), **แก้ควิซ 22 ข้อใหม่เป็นเรื่องของบริษัทจริง**, ทดสอบมือถือจริง, ปรับตัวเลขสกิลหลังซ้อม ⚠️ load test 300 คนบน VM รอบหลังได้ 80–140 req/s (รอบก่อน ~227) แต่ทดลองปิดการอ่านบัฟแล้วก็ไม่ดีขึ้น → ตัวเลขบน VM นี้แกว่งมาก (ตัวยิงรันบน VM เดียวกัน) ต้องวัดจากเครื่องอื่น

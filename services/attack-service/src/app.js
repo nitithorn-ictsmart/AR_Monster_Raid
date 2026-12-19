@@ -9,11 +9,23 @@
 const crypto = require('node:crypto');
 const {
   createApp, finalize, listen, db, getStore, keys: K, raid: R, requireAuth,
-  intField, HttpError, config, log,
+  intField, HttpError, config, log, SKILLS, BUFF_SKILLS,
 } = require('@ar-raid/shared');
 
 const G = config.game;
-const SKILL_DAMAGE = { critical: G.criticalDamage, ultimate: G.ultimateDamage };
+const SKILL_DAMAGE = { critical: G.criticalDamage, ultimate: G.ultimateDamage }; // สกิลดาเมจก้อนเดียว
+// สกิลบัฟ: bonus = ตัวคูณ - 1 (บวกกับบัฟอื่น ไม่คูณกัน) เช่น overdrive x3 → bonus 2
+const BUFF = {
+  overdrive: { bonus: G.overdriveMult - 1, sec: G.overdriveSec },
+  rally: { bonus: G.rallyMult - 1, sec: G.rallySec },
+};
+
+// ค่าบัฟใน Redis คือ "โบนัส:หมดเวลา(ms)" คืนโบนัสถ้ายังไม่หมดอายุ
+const buffBonus = (v) => {
+  if (!v) return 0;
+  const [bonus, until] = String(v).split(':').map(Number);
+  return until > Date.now() ? bonus : 0;
+};
 
 // ---------- Damage log: รวมแล้ว insert เป็นชุดทุก 1 วินาที เพื่อไม่ให้ PostgreSQL รับโหลดหนัก ----------
 let buffer = [];
@@ -97,6 +109,7 @@ function buildApp() {
       endsAt: raid.endsAt,
       tap: { damage: G.tapDamage, sendEveryMs: 400, maxTapsPerRequest: G.maxTapsPerRequest },
       skills: SKILL_DAMAGE,
+      buffs: BUFF,
     });
   });
 
@@ -118,12 +131,18 @@ function buildApp() {
       await flag(raid.raidId, req.user.id, 'tap_rate_exceeded', { taps, humanMax, elapsed });
     }
 
+    // ตัวคูณจากบัฟ (ทีม + ส่วนตัว) อ่านครั้งเดียวด้วย MGET ตัวคูณคำนวณที่ Server เท่านั้น
+    let mult = 1;
+    if (accepted > 0) {
+      const [team, self] = await store.mGet([K.buffTeam(raid.raidId), K.buffSelf(raid.raidId, req.user.id)]);
+      mult += buffBonus(team) + buffBonus(self);
+    }
     const result = accepted > 0
-      ? await hit(raid, req.user, 'tap', accepted, accepted * G.tapDamage)
+      ? await hit(raid, req.user, 'tap', accepted, accepted * G.tapDamage * mult)
       : { hp: Number(await store.get(K.hp(raid.raidId))), applied: 0 };
     res.json({
       nonce: result.hp > 0 ? await issueNonce(raid.raidId, req.user.id) : null,
-      accepted, damage: result.applied, hp: Math.max(0, result.hp),
+      accepted, damage: result.applied, hp: Math.max(0, result.hp), mult,
     });
   });
 
@@ -131,24 +150,54 @@ function buildApp() {
     const raid = await activeRaidOrThrow();
     await consumeNonce(raid, req.user, req.body?.nonce);
     const skill = req.body?.skill;
-    if (!Object.hasOwn(SKILL_DAMAGE, skill)) throw new HttpError(400, 'invalid_input', 'สกิลไม่ถูกต้อง');
+    if (!SKILLS.includes(skill)) throw new HttpError(400, 'invalid_input', 'สกิลไม่ถูกต้อง');
     const store = getStore();
+    const buffSkill = BUFF_SKILLS.includes(skill);
+    const retry = async (status, code, message, extra) => {
+      throw new HttpError(status, code, message, { ...extra, nonce: await issueNonce(raid.raidId, req.user.id) });
+    };
+
+    // Rally: เปิดได้ทีละครั้งทั้งรอบ (cooldown) เช็คก่อนใช้ charge เพื่อไม่ให้ charge หายฟรี
+    let cooldownUntil = 0;
+    if (skill === 'rally') {
+      if (!(await store.set(K.rallyCooldown(raid.raidId), '1', { nx: true, ex: G.rallyCooldownSec }))) {
+        await retry(409, 'rally_cooldown', 'Rally ใช้ซ้ำไม่ได้ในช่วงพักสกิล', { retryAfterSec: G.rallyCooldownSec });
+      }
+      cooldownUntil = Date.now() + G.rallyCooldownSec * 1000;
+    }
 
     const charged = await store.getDel(K.charge(raid.raidId, req.user.id, skill));
     if (!charged) {
+      if (skill === 'rally') await store.del(K.rallyCooldown(raid.raidId)); // ไม่ได้ใช้จริง ปล่อย cooldown คืน
       await flag(raid.raidId, req.user.id, 'skill_without_charge', { skill });
-      throw new HttpError(403, 'no_charge', 'ยังไม่ได้ชาร์จสกิลนี้ ตอบควิซให้ถูกก่อน', {
-        nonce: await issueNonce(raid.raidId, req.user.id),
+      await retry(403, 'no_charge', 'ยังไม่ได้ชาร์จสกิลนี้ ตอบควิซให้ถูกก่อน');
+    }
+
+    if (!buffSkill) {
+      const result = await hit(raid, req.user, skill, 1, SKILL_DAMAGE[skill]);
+      if (result.applied > 0) {
+        await store.publish(K.CHANNEL, { type: 'skill', raidId: raid.raidId, empId: req.user.id, name: req.user.name, skill, damage: result.applied });
+      }
+      return res.json({
+        nonce: result.hp > 0 ? await issueNonce(raid.raidId, req.user.id) : null,
+        skill, damage: result.applied, hp: Math.max(0, result.hp),
       });
     }
 
-    const result = await hit(raid, req.user, skill, 1, SKILL_DAMAGE[skill]);
-    if (result.applied > 0) {
-      await store.publish(K.CHANNEL, { type: 'skill', raidId: raid.raidId, empId: req.user.id, name: req.user.name, skill, damage: result.applied });
-    }
+    // สกิลบัฟ: เก็บใน Redis ด้วย TTL (ห้ามเก็บใน process) แล้วแจ้งจอทีวี/ผู้เล่นคนอื่น
+    const { bonus, sec } = BUFF[skill];
+    const until = Date.now() + sec * 1000;
+    const key = skill === 'rally' ? K.buffTeam(raid.raidId) : K.buffSelf(raid.raidId, req.user.id);
+    await store.set(key, `${bonus}:${until}`, { ex: sec });
+    buffer.push({ raidId: raid.raidId, empId: req.user.id, kind: skill, hits: 1, damage: 0, at: new Date() }); // นับจำนวนครั้งที่ใช้
+    await store.publish(K.CHANNEL, {
+      type: 'skill', raidId: raid.raidId, empId: req.user.id, name: req.user.name, skill, damage: 0,
+      mult: bonus + 1, until, ...(skill === 'rally' ? { cooldownUntil } : {}),
+    });
     res.json({
-      nonce: result.hp > 0 ? await issueNonce(raid.raidId, req.user.id) : null,
-      skill, damage: result.applied, hp: Math.max(0, result.hp),
+      nonce: await issueNonce(raid.raidId, req.user.id),
+      skill, damage: 0, hp: Math.max(0, Number(await store.get(K.hp(raid.raidId))) || 0),
+      mult: bonus + 1, until, ...(skill === 'rally' ? { cooldownUntil } : {}),
     });
   });
 
