@@ -2,7 +2,7 @@
 -- พนักงานจริงนำเข้าด้วย scripts/import-employees.js ส่วนพนักงานปลอมสำหรับ dev อยู่ใน seed-dev.sql
 
 INSERT INTO bosses (id, name, description, max_hp, time_limit_sec, model_url, mind_url, reward_text)
-VALUES (1, 'Deadline Dragon', 'มังกรแห่งกำหนดส่งงาน ช่วยกันปราบก่อนหมดเวลา!', 200000, 600,
+VALUES (1, 'Deadline Dragon', 'มังกรแห่งกำหนดส่งงาน ช่วยกันปราบก่อนหมดเวลา!', 1500000, 600,
         '/assets/boss/boss.glb', '/assets/targets/boss.mind', 'ขนมและเครื่องดื่มทั้งออฟฟิศ')
 ON CONFLICT (id) DO NOTHING;
 SELECT setval('bosses_id_seq', GREATEST((SELECT MAX(id) FROM bosses), 1));

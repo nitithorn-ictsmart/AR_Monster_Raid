@@ -2,7 +2,9 @@
 // Smoke test ครบ flow: node tests/smoke.js [baseUrl]
 // baseUrl ว่าง = เรียกแต่ละ service ตรง port (dev), ใส่ https://raid.x.com = ผ่าน Nginx/Tunnel
 const WebSocket = require('ws');
-require('@ar-raid/shared'); // โหลด .env (ADMIN_CODE / ADMIN_PASSWORD)
+const { config } = require('@ar-raid/shared'); // โหลด .env (ADMIN_CODE / ADMIN_PASSWORD)
+const G = config.game; // ตัวเลขสกิลต้องตรงกับ Server (ทดสอบผ่านโดเมนจริงต้องใช้ค่าเดียวกับบน VM)
+const BOSS_HP = G.ultimateDamage + 1000; // พอให้ ultimate ไม่ฆ่าบอสก่อนทดสอบบัฟ
 const BASE = process.argv[2] || '';
 const url = (svc, port, path) => (BASE ? BASE + path : `http://127.0.0.1:${port}${path}`);
 const P = { auth: 3011, boss: 3012, attack: 3013, status: 3014, admin: 3015 }; // ตรงกับ infra/ecosystem.config.cjs
@@ -49,7 +51,7 @@ async function main() {
   await call('admin', '/api/admin/raid/stop', { method: 'POST', token: admin });
   r = await call('admin', '/api/admin/bosses', {
     method: 'POST', token: admin,
-    body: { name: 'Smoke Boss', maxHp: 3000, timeLimitSec: 120, modelUrl: '/assets/boss/boss.glb', mindUrl: '/assets/targets/boss.mind', rewardText: 'test' },
+    body: { name: 'Smoke Boss', maxHp: BOSS_HP, timeLimitSec: 120, modelUrl: '/assets/boss/boss.glb', mindUrl: '/assets/targets/boss.mind', rewardText: 'test' },
   });
   ok(r.status === 201, 'สร้างบอส');
   const bossId = r.body.id;
@@ -75,7 +77,7 @@ async function main() {
   ok(r.status === 200 && r.body.nonce, 'เปิด session โจมตี');
   let nonce = r.body.nonce;
   r = await call('attack', '/api/attack/tap', { method: 'POST', token: p1, body: { nonce, taps: 5 } });
-  ok(r.status === 200 && r.body.damage === 50 && r.body.hp === 2950, `tap 5 ครั้ง = 50 ดาเมจ (hp ${r.body.hp})`);
+  ok(r.status === 200 && r.body.damage === 50 && r.body.hp === BOSS_HP - 50, `tap 5 ครั้ง = 50 ดาเมจ (hp ${r.body.hp})`);
   const used = nonce; nonce = r.body.nonce;
   r = await call('attack', '/api/attack/tap', { method: 'POST', token: p1, body: { nonce: used, taps: 5 } });
   ok(r.status === 409 && r.body.error === 'bad_nonce', 'nonce ใช้ซ้ำไม่ได้');
@@ -153,7 +155,7 @@ async function main() {
   ok(r.status === 429, 'ควิซติด cooldown');
   ok(c.a.status === 200 && c.a.body.correct && c.a.body.charged, `ตอบถูก → ชาร์จ ${c.a.body.skill}`);
   r = await call('attack', '/api/attack/skill', { method: 'POST', token: p1, body: { nonce, skill: 'ultimate' } });
-  ok(r.status === 200 && r.body.damage === 2000, `ใช้สกิล ultimate = ${r.body.damage}`);
+  ok(r.status === 200 && r.body.damage === G.ultimateDamage, `ใช้สกิล ultimate = ${r.body.damage}`);
   nonce = r.body.nonce;
 
   // --- สกิลบัฟ: Overdrive (ส่วนตัว x3) → Rally (ทีม x2) ซ้อนกันแบบบวกโบนัส = x4
@@ -219,7 +221,7 @@ async function main() {
   ws.close();
 
   r = await call('admin', `/api/admin/raids/${raidId}/summary`, { token: admin });
-  ok(r.status === 200 && r.body.raid.status === 'victory' && r.body.totals.damage === 3000,
+  ok(r.status === 200 && r.body.raid.status === 'victory' && r.body.totals.damage === BOSS_HP,
     `สรุปผล: ${r.body.raid?.status}, ดาเมจรวม ${r.body.totals?.damage}, ${r.body.totals?.players} คน, flags ${r.body.cheat?.flags}`);
   ok(r.body.cheat.flags >= 2, 'บันทึก cheat flag (bot + skill ไม่ชาร์จ + nonce ซ้ำ)');
 

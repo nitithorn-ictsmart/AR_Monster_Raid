@@ -37,14 +37,17 @@ const config = {
     maxTapsPerSec: int(env.MAX_TAPS_PER_SEC, 12),
     maxTapsPerRequest: int(env.MAX_TAPS_PER_REQUEST, 30),
     tapSendEveryMs: int(env.TAP_SEND_EVERY_MS, 1000),
-    criticalDamage: int(env.CRITICAL_DAMAGE, 500),
-    ultimateDamage: int(env.ULTIMATE_DAMAGE, 2000),
+    // สมดุล (19 ธ.ค. ยังไม่ได้ซ้อมจริง): คนแตะ ~5 ครั้ง/วิ x 10 = ~50 ดาเมจ/วิ/คน
+    // Critical ≈ แตะ 20 วิ, Ultimate ≈ แตะ 100 วิ (ตอบควิซต้องคุ้มกว่าแตะเฉย ๆ ช่วงเดียวกัน)
+    criticalDamage: int(env.CRITICAL_DAMAGE, 1000),
+    ultimateDamage: int(env.ULTIMATE_DAMAGE, 5000),
     // บัฟ: ตัวคูณดาเมจแตะ (เช่น 3 = ดาเมจแตะ x3) บัฟหลายแบบ "บวกโบนัส" ไม่คูณกัน
     overdriveMult: int(env.OVERDRIVE_MULT, 3),
-    overdriveSec: int(env.OVERDRIVE_SEC, 8),
+    overdriveSec: int(env.OVERDRIVE_SEC, 10), // ได้เพิ่ม ~1,000 ≈ Critical
     rallyMult: int(env.RALLY_MULT, 2),
-    rallySec: int(env.RALLY_SEC, 10),
-    rallyCooldownSec: int(env.RALLY_COOLDOWN_SEC, 45),
+    // Rally แรงตามจำนวนคน (150 คน x 50 x 8 วิ ≈ +60,000 ต่อครั้ง) จึงสั้นลงและ cooldown นานขึ้น
+    rallySec: int(env.RALLY_SEC, 8),
+    rallyCooldownSec: int(env.RALLY_COOLDOWN_SEC, 60),
     nonceTtlSec: int(env.NONCE_TTL_SEC, 120),
     quizCooldownSec: int(env.QUIZ_COOLDOWN_SEC, 15),
     chargeTtlSec: int(env.CHARGE_TTL_SEC, 120),

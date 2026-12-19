@@ -197,7 +197,7 @@ function RaidPanel({ onAuthError }: { onAuthError: () => void }) {
   );
 }
 
-const emptyBoss: Omit<Boss, 'id'> = { name: '', description: '', maxHp: 200000, timeLimitSec: 600, modelUrl: '/assets/boss/boss.glb', mindUrl: '/assets/targets/boss.mind', rewardText: '' };
+const emptyBoss: Omit<Boss, 'id'> = { name: '', description: '', maxHp: 1500000, timeLimitSec: 600, modelUrl: '/assets/boss/boss.glb', mindUrl: '/assets/targets/boss.mind', rewardText: '' };
 
 function BossPanel() {
   const [list, setList] = useState<Boss[]>([]);
@@ -236,7 +236,8 @@ function BossPanel() {
           <label>ชื่อ<input value={edit.name} onChange={(e) => set('name', e.target.value)} required maxLength={100} /></label>
           <label>คำอธิบาย<textarea value={edit.description ?? ''} onChange={(e) => set('description', e.target.value)} maxLength={1000} /></label>
           <div className="row">
-            <label>HP สูงสุด<input type="number" min={1} value={edit.maxHp} onChange={(e) => set('maxHp', Number(e.target.value))} required /></label>
+            <label>HP สูงสุด<input type="number" min={1} value={edit.maxHp} onChange={(e) => set('maxHp', Number(e.target.value))} required />
+              <span className="muted small">แนะนำ ≈ 1,000 HP × จำนวนคนที่คาดว่าจะเล่น × จำนวนนาที (เช่น 150 คน 10 นาที ≈ 1,500,000) ปรับหลังซ้อม</span></label>
             <label>เวลา (วินาที)<input type="number" min={30} value={edit.timeLimitSec} onChange={(e) => set('timeLimitSec', Number(e.target.value))} required /></label>
           </div>
           <label>ไฟล์โมเดล .glb<input value={edit.modelUrl} onChange={(e) => set('modelUrl', e.target.value)} required /></label>
