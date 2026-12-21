@@ -65,18 +65,18 @@
 
   <section>
     <h2>1) Flow การรุมตีบอสและการทำงานของระบบ</h2>
-    <p class="cap">ตั้งแต่พนักงานสแกนป้ายบอส จนหลอดเลือดบอสลดบนจอทีวีและขึ้น Victory</p>
+    <p class="cap">ตั้งแต่พนักงานสแกน QR บนจอทีวี พิมพ์ชื่อ เรียกบอสออกมา จนหลอดเลือดบอสลดบนจอทีวีและขึ้น Victory</p>
 <svg class="chart" viewBox="0 0 680 1176" role="img" aria-label="Flow chart การรุมตีบอส">
 <g class="c-gray">
 <rect x="140" y="30" width="240" height="56" rx="8"/>
 <text class="th" x="260" y="48" text-anchor="middle" dominant-baseline="central">พนักงานเปิดเว็บบนมือถือ</text>
-<text class="ts" x="260" y="68" text-anchor="middle" dominant-baseline="central">HTTPS ผ่าน Cloudflare Tunnel</text>
+<text class="ts" x="260" y="68" text-anchor="middle" dominant-baseline="central">สแกน QR บนจอทีวี · HTTPS ผ่าน Tunnel</text>
 </g>
 <line class="arr" x1="260" y1="86" x2="260" y2="114"/>
 <g class="c-teal">
 <rect x="140" y="116" width="240" height="56" rx="8"/>
 <text class="th" x="260" y="134" text-anchor="middle" dominant-baseline="central">Auth Service :3001</text>
-<text class="ts" x="260" y="154" text-anchor="middle" dominant-baseline="central">ล็อกอิน และรับ JWT Token</text>
+<text class="ts" x="260" y="154" text-anchor="middle" dominant-baseline="central">พิมพ์ชื่อ (ห้ามซ้ำ) รับ JWT Token</text>
 </g>
 <line class="arr" x1="260" y1="172" x2="260" y2="200"/>
 <g class="c-teal">
@@ -87,8 +87,8 @@
 <line class="arr" x1="260" y1="258" x2="260" y2="286"/>
 <g class="c-gray">
 <rect x="140" y="288" width="240" height="56" rx="8"/>
-<text class="th" x="260" y="306" text-anchor="middle" dominant-baseline="central">MindAR สแกนป้ายที่โถงกลาง</text>
-<text class="ts" x="260" y="326" text-anchor="middle" dominant-baseline="central">แสดงบอส 3D บนมือถือ</text>
+<text class="th" x="260" y="306" text-anchor="middle" dominant-baseline="central">เปิดกล้อง เรียกบอสออกมา</text>
+<text class="ts" x="260" y="326" text-anchor="middle" dominant-baseline="central">บอส 3D บนฉากกล้อง ไม่ต้องสแกนป้าย</text>
 </g>
 <line class="arr" x1="260" y1="344" x2="260" y2="372"/>
 <g class="c-gray">

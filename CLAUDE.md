@@ -1,6 +1,6 @@
 # AR Monster Raid: ตีบอสกลางออฟฟิศ
 
-เว็บแอป WebAR ให้พนักงานสแกนป้ายบอสที่โถงกลาง แล้วช่วยกันแตะรัวหรือตอบควิซเพื่อชาร์จสกิล หลอดเลือดบอสบนจอทีวีจะลดลงแบบเรียลไทม์ ถ้าเลือดเหลือ 0 ทันเวลา ทั้งบริษัทได้รับรางวัล
+เว็บแอป WebAR ให้พนักงานสแกน QR บนจอทีวีที่โถงกลาง พิมพ์ชื่อ แล้วเรียกบอสออกมาบนกล้องมือถือ (ไม่ต้องสแกนป้าย) ช่วยกันแตะรัวหรือตอบควิซเพื่อชาร์จสกิล หลอดเลือดบอสบนจอทีวีจะลดลงแบบเรียลไทม์ ถ้าเลือดเหลือ 0 ทันเวลา ทั้งบริษัทได้รับรางวัล
 
 ## เอกสารอ้างอิง (Source of truth)
 
@@ -62,7 +62,7 @@ web/                    # React + TS (Vite): /play (มือถือ AR), /tv 
   public/assets/targets # boss.mind + boss-trigger.png (ตอนนี้เป็นรูปตัวอย่างของ MindAR)
   public/assets/boss    # วาง boss.glb ที่นี่ (ยังไม่มี → ใช้บอสสำรองที่สร้างจากรูปทรงพื้นฐาน)
 db/                     # schema.sql, seed.sql (บอส + ควิซ ใช้บน prod ได้), seed-dev.sql (พนักงานปลอม 300 คน)
-scripts/                # db-init, dev-all, import-employees (CSV), db-reset-game-data
+scripts/                # db-init, dev-all, db-reset-game-data (import-employees ไม่ใช้แล้ว เพราะผู้เล่นเข้าด้วยชื่อ)
 infra/
   nginx/ar-raid         # → /etc/nginx/sites-available/ar-raid
   ecosystem.config.cjs  # → /opt/ar-raid/
@@ -70,7 +70,7 @@ infra/
   backup-ar-raid.sh     # → /usr/local/bin/ + cron 02:00
   setup-ubuntu.sh       # ติดตั้ง VM ตาม Blueprint ข้อ 4
   deploy.sh             # build + tar + ssh ขึ้น VM + pm2 startOrReload
-tests/smoke.js          # ทดสอบ API ครบ flow (26 ข้อ)
+tests/smoke.js          # ทดสอบ API ครบ flow (เข้าด้วยชื่อ, 4 สกิล, pause/resume/สิ้นสุด) ⚠️ สร้างข้อมูลทดสอบใน DB ที่ใช้ร่วมกัน
 tests/load/raid-load.js # load test N คน + ตรวจดาเมจตรงกัน 3 แหล่ง
 ```
 
@@ -139,13 +139,13 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 | **P5 Infra** | 19:30–20:30 | Nginx config (rate limit 10r/s burst 15, WS), `ecosystem.config.cjs`, cloudflared, UFW, `setup-ubuntu.sh`, backup script + cron | `nginx -t` ผ่าน, `pm2 status` ขึ้นครบ 5 ตัว |
 | **P6 Test** | 20:30–22:30 | load test 300 คนพร้อมกัน, ทดสอบกันโกง (bot/nonce ซ้ำ/ดาเมจปลอม), ทดสอบมือถือจริง iOS + Android, แก้บั๊ก | HP ไม่ติดลบ/ไม่ race, bot โดนบล็อก, ไม่มี error 5xx |
 | **P7 Deploy** | 22:30–24:00 | ขึ้น Ubuntu VM จริง, ผูก DNS/Tunnel, ทดสอบ backup + restore, smoke test ผ่าน `raid.<domain>` | เล่นได้ผ่าน URL จริง, backup ถูกสร้าง |
-| **P8 หลังวันนี้** | – | SSO บริษัท, ปั้นโมเดลบอสจริง, ซ้อมหน้างาน (Wi-Fi โถงกลาง), ทดสอบมือถือรุ่นเก่า, ส่ง backup ไป off-site ด้วย rclone | ก่อนวันจัดงานจริง |
+| **P8 หลังวันนี้** | – | ~~SSO บริษัท~~ (ไม่ต้องแล้ว ผู้เล่นเข้าด้วยชื่อ), ปั้นโมเดลบอสจริง, ซ้อมหน้างาน (Wi-Fi โถงกลาง), ทดสอบมือถือรุ่นเก่า, ส่ง backup ไป off-site ด้วย rclone | ก่อนวันจัดงานจริง |
 | **P9 ส่วนเพิ่ม v1.1** | – | ควิซ 30 ข้อ + เลือกสกิลก่อนชาร์จ (2–3 ชม.) → สกิล Overdrive/Rally (3–4 ชม.) → เสียงประกอบ (2–3 ชม. ต้องมีไฟล์เสียงก่อน) → load test + มือถือจริง + deploy (1–2 ชม.) รวมราว 1 วันทำงาน | smoke ผ่านครบ 4 สกิล, ดาเมจตรงกัน 3 แหล่ง, ไม่มี 5xx, เสียงเล่นได้ทั้ง iOS/Android |
 
 ### สิ่งที่ต้องมีก่อนเริ่มหรือระหว่างทำ
 - Ubuntu 24.04 VM: ✅ มีแล้ว / สิทธิ์ SSH: ⏳ รอคุย ต้องมีก่อน P7
 - โดเมนบน Cloudflare + token สำหรับสร้าง Tunnel: ⏳ ผู้ใช้กำลังสร้างให้ ต้องมีก่อน P7
-- รูปป้าย Trigger (มีรายละเอียดเยอะ คอนทราสต์สูง) สำหรับใช้คอมไพล์เป็น `.mind`: ⏳ ระหว่างนี้ใช้รูปตัวอย่างไปก่อน ต้องได้รูปจริงก่อน P6
+- ~~รูปป้าย Trigger~~: ไม่จำเป็นแล้ว (โหมด "เรียกบอสออกมาสู้" ไม่ต้องสแกนป้าย) ถ้าอยากใช้โหมดสแกนป้าย AR ค่อยส่งรูปมาคอมไพล์เป็น `.mind`
 - คำถามควิซเกี่ยวกับบริษัท (ระหว่างนี้ใช้ seed ตัวอย่างไปก่อน)
 - มือถือ iOS และ Android อย่างละ 1 เครื่องขึ้นไป สำหรับ P6
 
@@ -163,10 +163,10 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - [x] P5 Infra: รัน setup บน toshiba-vm แล้ว (`nginx -t` ผ่าน, pm2 ของ arraid ขึ้นครบ 5 ตัว, bookshop/todo ยังปกติ, cron backup ติดตั้งแล้ว) ✅ รัน setup ซ้ำแล้ว (Referrer-Policy ขึ้น, Nginx cache mp3 1 ชม., บรรทัด LAN listen/`set_real_ip_from` ของ tunnel ถูกเก็บไว้เอง ไม่ต้องรัน `allow-tunnel-host.sh` ซ้ำ) ⚠️ Cloudflare edge ยังส่ง header cache เก่าของ mp3 (7 วัน) ถ้าเปลี่ยนไฟล์เสียงต้อง Purge Cache
 - [~] P6 Test: smoke ผ่านบน VM (ผ่าน nginx :8080), load 300 คน 60 วินาทีบน VM: ~200–230 req/s, p50 ~0.9s, p95 ~2s, p99 ~4.5–5s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง, bot ถูกจำกัด ~12 taps/s, ไม่มี restart → **CPU 2 vCPU เต็ม** (ตัวยิง load รันบน VM เดียวกันกินไป ~40%) ควรเพิ่มเป็น 4 vCPU ตาม Blueprint หรือยิง load จากเครื่องอื่นเพื่อวัดใหม่ ยังเหลือ: ทดสอบมือถือ iOS/Android จริง | **load test จากเครื่อง Dev ผ่านโดเมนจริง (19 ธ.ค.):** 300 คน 60 วินาที ได้เพียง 43–46 req/s, p50 ~5.5 s, p95 ~10–18 s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง CPU ของ VM เต็ม 100% (softirq 39% + sys 29%) ทั้งที่ traffic แค่ ~120 packet/s → คอขวดคือ network stack ของ VM 2 vCPU ✅ **เปลี่ยนรอบส่งจาก 400 เป็น 1000 ms แล้ว (ตั้งผ่าน `TAP_SEND_EVERY_MS`) และ deploy แล้ว** ยิงซ้ำ: 73 req/s, p50 2.7 s, p95 4.8 s (เดิม 46 req/s, 5.8 s, 10.8 s), ดาเมจตรงกัน 3 แหล่ง ยังหนืดอยู่ในกรณีทุกคนแตะรัวพร้อมกัน ⏳ ต่อไป: เพิ่ม vCPU เป็น 4 (ผู้ดูแล hypervisor), ซ้อมจริง 50–100 คน
 - **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
-- [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: `npm run db:reset-game -- --yes --fake-employees` + import พนักงานจริง → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
+- [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: ล้างข้อมูลทดสอบอีกรอบหลังซ้อม (ไม่ต้อง import พนักงานแล้ว) → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
 - ✅ **ล้างข้อมูลทดสอบแล้ว (19 ธ.ค. 16:50)** สำรองก่อนที่ `/var/backups/ar-raid/raid_20261219_1648.backup` ลบ raids/logs ทั้งหมด (เลข raid เริ่มที่ 1 ใหม่), บอสทดสอบ 40 ตัว, พนักงานปลอม 300 คน, admin `ADMIN001` ของ dev และ Redis `raid:*` / `player:name:*` (เก็บ `player:seq` ไว้) DB เหลือ admin `RAIDADMIN`, บอส Deadline Dragon, ควิซ 30 ข้อ ⚠️ **ห้ามรัน `npm run db:init` / `test:smoke` / `test:load` ใส่ DB นี้อีก** (จะสร้าง ADMIN001 + บอสและ raid ทดสอบกลับมา) ถ้าจำเป็นต้องทดสอบ ให้ล้างซ้ำด้วยขั้นตอนเดียวกัน
 - ✅ **โหมด "เรียกบอสออกมาสู้" (19 ธ.ค.)** ปุ่มหลักใน `/play` เปิดกล้องหลังเป็นฉากหลัง (getUserMedia + `<video>`) แล้ววาดบอสบน canvas โปร่งใสทับ บอสโผล่ทันทีไม่ต้องสแกนป้าย (บอสลอยกลางจอ ไม่ยึดกับพื้น) ผู้ใช้ลองบนมือถือแล้วใช้ได้ ยังมี "เล่นแบบไม่ใช้กล้อง" และลิงก์เล็ก "สแกนป้ายแบบ AR" (MindAR เดิม เผื่อมีป้ายจริง) → ป้าย trigger จริงไม่จำเป็นแล้ว
 - ✅ **จอทีวีมี QR code** (19 ธ.ค.) หน้ารอ (QR ใหญ่) และมุมขวาล่างระหว่างต่อสู้ ชี้ไปที่ `location.origin + /play` (ไม่ฝังโดเมน) วาดเป็น SVG ด้วย `qrcode-generator` (MIT, ไม่มี dependency) ใน `web/src/Qr.tsx` ข้อความเปลี่ยนเป็น "สแกน QR หรือเข้า … แล้วพิมพ์ชื่อ"
 - ⚠️ หลังล้างข้อมูล ผู้ใช้ทดสอบเพิ่ม มี raid #1–#2 ใน DB แล้ว → ล้างซ้ำก่อนวันงาน
 - [ ] P8 หลังวันนี้
-- [~] P9 ส่วนเพิ่ม v1.1: ✅ ควิซ 30 ข้อ (เลือกสกิลก่อนชาร์จ, ไม่ซ้ำข้อ) + ✅ สกิล 4 แบบ (Overdrive/Rally) ทำแล้ว ขึ้น VM แล้ว smoke ผ่านผ่านโดเมนจริง (บัฟใช้ร่วมกันข้าม attack-service 2 instance ได้) DB migration อยู่ใน `db/schema.sql` (รันซ้ำได้ ผ่าน `npm run db:init` แล้วบน DB ที่ใช้ร่วมกัน) ✅ เสียงประกอบ (`web/src/audio.ts`, ไฟล์ CC0 2.3 MB ใน `web/public/assets/audio/` ดู `LICENSE.md` จอทีวีเล่นเพลง `bgm-main` แล้วสลับเป็น `bgm-climax` เมื่อบอสเหลือ ≤ 30% หรือเวลา ≤ 60 วินาที มือถือมีเฉพาะเอฟเฟกต์ เพลงปิดเป็นค่าเริ่มต้น) ⏳ ยังเหลือ: **ฟังเสียงจริงแล้วเลือกเปลี่ยนเอฟเฟกต์ที่ไม่ถูกใจ** (เลือกจากชื่อและความยาว ยังไม่ได้ฟัง), **จอทีวีต้องแตะ "เปิดเสียง" ครั้งเดียว** (หรือเปิด Chrome kiosk ด้วย `--autoplay-policy=no-user-gesture-required`), **รัน `setup-ubuntu.sh` ซ้ำ** เพื่อให้ Nginx cache ไฟล์ mp3 แค่ 1 ชม. (ตอนนี้ได้ 7 วัน), **แก้ควิซ 22 ข้อใหม่เป็นเรื่องของบริษัทจริง**, ทดสอบมือถือจริง, ปรับตัวเลขสกิลหลังซ้อม ⚠️ load test 300 คนบน VM รอบหลังได้ 80–140 req/s (รอบก่อน ~227) แต่ทดลองปิดการอ่านบัฟแล้วก็ไม่ดีขึ้น → ตัวเลขบน VM นี้แกว่งมาก (ตัวยิงรันบน VM เดียวกัน) ต้องวัดจากเครื่องอื่น
+- [~] P9 ส่วนเพิ่ม v1.1: ✅ ควิซ 30 ข้อ (เลือกสกิลก่อนชาร์จ, ไม่ซ้ำข้อ) + ✅ สกิล 4 แบบ (Overdrive/Rally) ทำแล้ว ขึ้น VM แล้ว smoke ผ่านผ่านโดเมนจริง (บัฟใช้ร่วมกันข้าม attack-service 2 instance ได้) DB migration อยู่ใน `db/schema.sql` (รันซ้ำได้ ผ่าน `npm run db:init` แล้วบน DB ที่ใช้ร่วมกัน) ✅ เสียงประกอบ (`web/src/audio.ts`, ไฟล์ CC0 2.3 MB ใน `web/public/assets/audio/` ดู `LICENSE.md` จอทีวีเล่นเพลง `bgm-main` แล้วสลับเป็น `bgm-climax` เมื่อบอสเหลือ ≤ 30% หรือเวลา ≤ 60 วินาที มือถือมีเฉพาะเอฟเฟกต์ เพลงปิดเป็นค่าเริ่มต้น) ⏳ ยังเหลือ: **ฟังเสียงจริงแล้วเลือกเปลี่ยนเอฟเฟกต์ที่ไม่ถูกใจ** (เลือกจากชื่อและความยาว ยังไม่ได้ฟัง), **จอทีวีต้องแตะ "เปิดเสียง" ครั้งเดียว** (หรือเปิด Chrome kiosk ด้วย `--autoplay-policy=no-user-gesture-required`), **แก้ควิซ 22 ข้อใหม่เป็นเรื่องของบริษัทจริง**, ทดสอบมือถือจริง (ผู้ใช้ลองโหมดเรียกบอสบนมือถือแล้วใช้ได้), ปรับตัวเลขสกิลอีกรอบหลังซ้อม (ตั้งค่าเริ่มต้นแล้ว ดู Blueprint 5.9) ⚠️ load test 300 คนบน VM รอบหลังได้ 80–140 req/s (รอบก่อน ~227) แต่ทดลองปิดการอ่านบัฟแล้วก็ไม่ดีขึ้น → ตัวเลขบน VM นี้แกว่งมาก (ตัวยิงรันบน VM เดียวกัน) ต้องวัดจากเครื่องอื่น
