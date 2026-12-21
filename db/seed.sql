@@ -7,6 +7,18 @@ VALUES (1, 'Deadline Dragon', 'มังกรแห่งกำหนดส่�
 ON CONFLICT (id) DO NOTHING;
 SELECT setval('bosses_id_seq', GREATEST((SELECT MAX(id) FROM bosses), 1));
 
+-- บอสเพิ่มอีก 2 ตัว (รวม 3) รูปร่างสำรองเลือกจากชื่อไฟล์ใน model_url (ดู web/src/ar/BossStage.ts) ถ้ามี .glb จริงให้วางไฟล์ชื่อเดิม
+-- ตั้ง HP ให้เหมาะกับกลุ่มเล็ก (~8 คน) ปรับได้ที่หน้า /admin รันซ้ำได้ (เช็กจากชื่อ ไม่ซ้ำ)
+INSERT INTO bosses (name, description, max_hp, time_limit_sec, model_url, mind_url, reward_text)
+SELECT 'Meeting Slime', 'สไลม์แห่งการประชุมไม่รู้จบ ยิ่งตียิ่งเด้ง!', 100000, 600,
+       '/assets/boss/meeting-slime.glb', '/assets/targets/boss.mind', 'ขนมและเครื่องดื่มทั้งออฟฟิศ'
+WHERE NOT EXISTS (SELECT 1 FROM bosses WHERE name = 'Meeting Slime');
+INSERT INTO bosses (name, description, max_hp, time_limit_sec, model_url, mind_url, reward_text)
+SELECT 'Bug Bot', 'หุ่นยนต์บั๊กจอมพัง ระบบล่มเมื่อไหร่ก็ได้ ช่วยกันกำจัด!', 150000, 600,
+       '/assets/boss/bug-bot.glb', '/assets/targets/boss.mind', 'ขนมและเครื่องดื่มทั้งออฟฟิศ'
+WHERE NOT EXISTS (SELECT 1 FROM bosses WHERE name = 'Bug Bot');
+SELECT setval('bosses_id_seq', GREATEST((SELECT MAX(id) FROM bosses), 1));
+
 -- ควิซตัวอย่าง: แก้ให้เป็นเรื่องของบริษัทผ่านหน้า /admin
 INSERT INTO quizzes (id, question, choices, answer_index, skill) VALUES
  (1, 'ข้อใดคือวิธีที่ปลอดภัยที่สุดเมื่อได้รับอีเมลขอรหัสผ่าน?', '["ตอบกลับทันที","แจ้งฝ่าย IT","ส่งต่อให้เพื่อน","กดลิงก์ดูก่อน"]', 1, 'critical'),

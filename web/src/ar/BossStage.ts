@@ -13,7 +13,8 @@ export interface StageOptions {
 }
 
 // บอสสร้างจาก primitive: ใช้เมื่อยังไม่มีไฟล์ .glb จริง หรือโหลดไฟล์ไม่สำเร็จ
-function buildPlaceholderBoss(): THREE.Group {
+// เลือกรูปร่างจากชื่อไฟล์ใน model_url (เช่น /assets/boss/meeting-slime.glb → slime) ไม่ตรงกับตัวไหนใช้มังกร
+function buildDragonBoss(): THREE.Group {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0x7a1fa2, roughness: 0.5, metalness: 0.2 });
   const belly = new THREE.MeshStandardMaterial({ color: 0xf2b84b, roughness: 0.6 });
@@ -58,6 +59,94 @@ function buildPlaceholderBoss(): THREE.Group {
   return g;
 }
 
+// Meeting Slime: เจลลี่เขียวตัวอ้วน ตาโต
+function buildSlimeBoss(): THREE.Group {
+  const g = new THREE.Group();
+  const gel = new THREE.MeshStandardMaterial({ color: 0x3ddc84, roughness: 0.25, metalness: 0.1 });
+  const shine = new THREE.MeshStandardMaterial({ color: 0xc8ffe0, roughness: 0.2 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+  const pupil = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2 });
+  const mouth = new THREE.MeshStandardMaterial({ color: 0x1b5e3a, roughness: 0.5 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 24), gel);
+  body.scale.set(1.15, 0.9, 1);
+  g.add(body);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), gel);
+  top.position.set(0, 0.5, 0);
+  top.scale.set(1, 0.8, 0.9);
+  g.add(top);
+  const spot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), shine);
+  spot.position.set(-0.28, 0.68, 0.3);
+  g.add(spot);
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 16), white);
+    eye.position.set(0.24 * s, 0.22, 0.52);
+    g.add(eye);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 12), pupil);
+    p.position.set(0.24 * s, 0.2, 0.65);
+    g.add(p);
+    const blob = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), gel);
+    blob.position.set(0.72 * s, -0.25, 0.1);
+    g.add(blob);
+  }
+  const m = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 20, Math.PI), mouth);
+  m.position.set(0, -0.08, 0.6);
+  m.rotation.z = Math.PI;
+  g.add(m);
+  return g;
+}
+
+// Bug Bot: หุ่นยนต์กล่องตาแดง มีหนวดเสาอากาศ
+function buildBotBoss(): THREE.Group {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x5f7a99, roughness: 0.35, metalness: 0.7 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x24303f, roughness: 0.5, metalness: 0.5 });
+  const warn = new THREE.MeshStandardMaterial({ color: 0xffb703, roughness: 0.5 });
+  const eye = new THREE.MeshStandardMaterial({ color: 0xff2b2b, emissive: 0xff0000, emissiveIntensity: 2 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.6), metal);
+  g.add(body);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.05), dark);
+  panel.position.set(0, -0.05, 0.32);
+  g.add(panel);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.62), warn);
+  stripe.position.set(0, -0.32, 0);
+  g.add(stripe);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.45, 0.5), metal);
+  head.position.set(0, 0.7, 0);
+  g.add(head);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 8), dark);
+  stem.position.set(0, 1.08, 0);
+  g.add(stem);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), eye);
+  tip.position.set(0, 1.26, 0);
+  g.add(tip);
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), eye);
+    e.position.set(0.16 * s, 0.72, 0.26);
+    g.add(e);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.45, 4, 8), dark);
+    arm.position.set(0.62 * s, 0.05, 0.05);
+    arm.rotation.z = 0.35 * s;
+    g.add(arm);
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 4), warn);
+    claw.position.set(0.78 * s, -0.25, 0.05);
+    claw.rotation.z = Math.PI * (s < 0 ? -0.9 : 0.9);
+    g.add(claw);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.4, 0.28), dark);
+    leg.position.set(0.26 * s, -0.68, 0);
+    g.add(leg);
+  }
+  return g;
+}
+
+function buildPlaceholderBoss(url: string): THREE.Group {
+  const file = (url.split('/').pop() || '').toLowerCase();
+  if (file.includes('slime')) return buildSlimeBoss();
+  if (file.includes('bot')) return buildBotBoss();
+  return buildDragonBoss();
+}
+
 async function loadBoss(url: string): Promise<THREE.Object3D> {
   try {
     const gltf = await new GLTFLoader().loadAsync(url);
@@ -73,7 +162,7 @@ async function loadBoss(url: string): Promise<THREE.Object3D> {
     wrap.add(obj);
     return wrap;
   } catch {
-    return buildPlaceholderBoss();
+    return buildPlaceholderBoss(url);
   }
 }
 

@@ -94,6 +94,30 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - Nginx: CSP + HSTS + X-Frame-Options + nosniff + Permissions-Policy (อนุญาตกล้องเฉพาะ self), rate limit `/api/attack` ต่อผู้ใช้ และ `/api/auth` ต่อ IP (burst 300 รองรับคนทั้งออฟฟิศ login พร้อมกัน) ⚠️ CSP ต้องทดสอบกับโหมด AR บนมือถือจริงก่อน
 - DB: ต่อผ่าน LAN แบบไม่เข้ารหัส ถ้าเปิด SSL ที่ PostgreSQL แล้วให้ตั้ง `DB_SSL=true`
 
+## รายการ API ทั้งหมด (ไว้ยิงทดสอบใน Postman)
+Base URL production: `https://ar-raid.ictsmart.co.th` ทุก endpoint ที่มี 🔒 ต้องใส่ Header `Authorization: Bearer <token>` (ผู้เล่นได้จาก `/join`, admin ได้จาก `/login`) ⚠️ ยิง start/stop/สร้างบอส บน production จะสร้างข้อมูลจริงใน DB ทำเฉพาะตอนไม่มีงาน และล้างก่อนวันจริง, Nginx จำกัดอัตรา `/api/attack` ต่อ token และ `/api/auth` ต่อ IP (อาจได้ 429)
+
+| Method | Path | Body / หมายเหตุ |
+|---|---|---|
+| POST | `/api/auth/join` | `{name, deviceKey}` ผู้เล่นเข้าด้วยชื่อ (409 `name_taken`, 400 `invalid_name`) |
+| POST | `/api/auth/login` | `{employeeCode, password}` เฉพาะ admin |
+| GET | `/api/auth/me` 🔒 | ดูข้อมูลจาก token |
+| GET | `/api/boss/current` 🔒 | บอสกับ HP ปัจจุบัน |
+| GET | `/api/boss/quiz?skill=` 🔒 | สุ่มควิซของสกิล (`critical`/`overdrive`/`rally`/`ultimate`) |
+| POST | `/api/boss/quiz/answer` 🔒 | `{quizId, answerIndex}` ตอบถูกได้ charge 1 ครั้ง (ไม่ตรงข้อที่ค้างอยู่ → 409 `quiz_expired`) |
+| POST | `/api/attack/session` 🔒 | ได้ nonce แรก + `sendEveryMs` |
+| POST | `/api/attack/tap` 🔒 | `{nonce, taps}` |
+| POST | `/api/attack/skill` 🔒 | `{nonce, skill}` |
+| GET | `/api/raid-status` | สถานะ Raid แบบ HTTP |
+| WS | `/api/raid-status/ws?key=TV_DISPLAY_KEY` | จอทีวี (Postman: New → WebSocket) |
+| GET/POST | `/api/admin/bosses` 🔒 | ดู/สร้างบอส (admin) |
+| PUT | `/api/admin/bosses/:id` 🔒 | แก้บอส |
+| GET/POST | `/api/admin/quizzes` 🔒 | ดู/สร้างควิซ |
+| PUT | `/api/admin/quizzes/:id` 🔒 | แก้ควิซ |
+| GET | `/api/admin/raid` 🔒 | สถานะ Raid ปัจจุบัน |
+| POST | `/api/admin/raid/start` `/pause` `/resume` `/stop` 🔒 | ควบคุม Raid (stop = สิ้นสุด) |
+| GET | `/api/admin/raids/:id/summary` `/flags` 🔒 | สรุปผล / รายการต้องสงสัยว่าโกง |
+
 ## API โจมตี (สรุป)
 - `POST /api/attack/session` → ได้ nonce มา ทุกคำตอบของ tap/skill จะส่ง nonce ถัดไปมาให้ (เป็น chain ใช้ได้ครั้งเดียว และ 1 คนมีได้ 1 chain)
 - `POST /api/attack/tap {nonce, taps}`: client รวมการแตะไว้แล้วส่งทุก `TAP_SEND_EVERY_MS` (ค่าเริ่มต้น 1000ms Server ส่งค่านี้มากับ `/session`) Server จะรับไม่เกิน `MAX_TAPS_PER_SEC` × เวลาที่ผ่านไปจริง
@@ -162,7 +186,7 @@ tests/load/raid-load.js # load test N คน + ตรวจดาเมจตร
 - [x] P4 TV + Admin UI: ทดสอบด้วย headless Chrome ผ่าน (TV อัปเดตสด, Admin เริ่ม/หยุด/สรุปผล/CSV)
 - [x] P5 Infra: รัน setup บน toshiba-vm แล้ว (`nginx -t` ผ่าน, pm2 ของ arraid ขึ้นครบ 5 ตัว, bookshop/todo ยังปกติ, cron backup ติดตั้งแล้ว) ✅ รัน setup ซ้ำแล้ว (Referrer-Policy ขึ้น, Nginx cache mp3 1 ชม., บรรทัด LAN listen/`set_real_ip_from` ของ tunnel ถูกเก็บไว้เอง ไม่ต้องรัน `allow-tunnel-host.sh` ซ้ำ) ⚠️ Cloudflare edge ยังส่ง header cache เก่าของ mp3 (7 วัน) ถ้าเปลี่ยนไฟล์เสียงต้อง Purge Cache
 - [~] P6 Test: smoke ผ่านบน VM (ผ่าน nginx :8080), load 300 คน 60 วินาทีบน VM: ~200–230 req/s, p50 ~0.9s, p95 ~2s, p99 ~4.5–5s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง, bot ถูกจำกัด ~12 taps/s, ไม่มี restart → **CPU 2 vCPU เต็ม** (ตัวยิง load รันบน VM เดียวกันกินไป ~40%) ควรเพิ่มเป็น 4 vCPU ตาม Blueprint หรือยิง load จากเครื่องอื่นเพื่อวัดใหม่ ยังเหลือ: ทดสอบมือถือ iOS/Android จริง | **load test จากเครื่อง Dev ผ่านโดเมนจริง (19 ธ.ค.):** 300 คน 60 วินาที ได้เพียง 43–46 req/s, p50 ~5.5 s, p95 ~10–18 s, ไม่มี 5xx, ดาเมจตรงกัน 3 แหล่ง CPU ของ VM เต็ม 100% (softirq 39% + sys 29%) ทั้งที่ traffic แค่ ~120 packet/s → คอขวดคือ network stack ของ VM 2 vCPU ✅ **เปลี่ยนรอบส่งจาก 400 เป็น 1000 ms แล้ว (ตั้งผ่าน `TAP_SEND_EVERY_MS`) และ deploy แล้ว** ยิงซ้ำ: 73 req/s, p50 2.7 s, p95 4.8 s (เดิม 46 req/s, 5.8 s, 10.8 s), ดาเมจตรงกัน 3 แหล่ง ยังหนืดอยู่ในกรณีทุกคนแตะรัวพร้อมกัน ⏳ ต่อไป: เพิ่ม vCPU เป็น 4 (ผู้ดูแล hypervisor), ซ้อมจริง 50–100 คน
-- **Production admin บน VM** = `RAIDADMIN` (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
+- **Production admin บน VM** = `RAIDADMIN` (ตั้งรหัสผ่านใหม่แล้ว 21 ธ.ค. ทั้งใน DB และ `/opt/ar-raid/.env`; `.env` ของ dev ยังเป็น `ADMIN001` ซึ่งถูกลบจาก DB แล้ว ใช้ล็อกอินไม่ได้ ปล่อยไว้ตั้งใจ เพราะ dev ใช้ DB ตัวเดียวกับ production) (รหัสอยู่ใน `/opt/ar-raid/.env` อ่านด้วย `ssh -t toshiba-vm sudo -u arraid cat /opt/ar-raid/.env`) และ `CORS_ORIGIN=https://ar-raid.ictsmart.co.th` (ตั้งแล้ว) ถ้าเปลี่ยนโดเมนต้องแก้ค่านี้ใน `/opt/ar-raid/.env` แล้ว `pm2 reload`
 - [~] P7 Deploy: **ออนไลน์แล้วที่ https://ar-raid.ictsmart.co.th** (smoke ผ่านโดเมนจริง 19 ธ.ค.) เส้นทาง: Cloudflare → tunnel `ubuntu-server` ที่รันบนเครื่อง 192.168.100.100 (ใช้ร่วมกับ bingo/consent/toshiba-api) → `http://192.168.100.88:8080` Nginx ฟัง LAN IP ของ VM และ UFW รับ 8080 เฉพาะจาก .100 (ตั้งด้วย `sudo bash infra/allow-tunnel-host.sh <IP เครื่อง tunnel>`) ⚠️ **ห้ามติดตั้ง cloudflared บน VM .88 ด้วย token ของ tunnel นี้** เพราะ Cloudflare จะสุ่มส่งทราฟฟิกของ bingo/consent มาที่ VM จน 502 ⚠️ ถ้าเครื่อง .100 ดับ Raid จะเข้าจากข้างนอกไม่ได้ ที่เหลือ: ล้างข้อมูลทดสอบอีกรอบหลังซ้อม (ไม่ต้อง import พนักงานแล้ว) → ✅ backup/restore ทดสอบบน VM แล้ว (19 ธ.ค., จำนวนแถวตรงทุกตาราง)
 - ✅ **ล้างข้อมูลทดสอบแล้ว (19 ธ.ค. 16:50)** สำรองก่อนที่ `/var/backups/ar-raid/raid_20261219_1648.backup` ลบ raids/logs ทั้งหมด (เลข raid เริ่มที่ 1 ใหม่), บอสทดสอบ 40 ตัว, พนักงานปลอม 300 คน, admin `ADMIN001` ของ dev และ Redis `raid:*` / `player:name:*` (เก็บ `player:seq` ไว้) DB เหลือ admin `RAIDADMIN`, บอส Deadline Dragon, ควิซ 30 ข้อ ⚠️ **ห้ามรัน `npm run db:init` / `test:smoke` / `test:load` ใส่ DB นี้อีก** (จะสร้าง ADMIN001 + บอสและ raid ทดสอบกลับมา) ถ้าจำเป็นต้องทดสอบ ให้ล้างซ้ำด้วยขั้นตอนเดียวกัน
 - ✅ **โหมด "เรียกบอสออกมาสู้" (19 ธ.ค.)** ปุ่มหลักใน `/play` เปิดกล้องหลังเป็นฉากหลัง (getUserMedia + `<video>`) แล้ววาดบอสบน canvas โปร่งใสทับ บอสโผล่ทันทีไม่ต้องสแกนป้าย (บอสลอยกลางจอ ไม่ยึดกับพื้น) ผู้ใช้ลองบนมือถือแล้วใช้ได้ ยังมี "เล่นแบบไม่ใช้กล้อง" และลิงก์เล็ก "สแกนป้ายแบบ AR" (MindAR เดิม เผื่อมีป้ายจริง) → ป้าย trigger จริงไม่จำเป็นแล้ว
